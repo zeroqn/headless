@@ -1,14 +1,10 @@
 {
-  description = "Prebuilt Niri headless, Rio, Sunshine, Moonlight Qt, Waypipe, and mimalloc release flake";
+  description = "Prebuilt Niri headless, ELYTerminal, Sunshine, Moonlight Qt, Waypipe, and mimalloc release flake";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     flake-utils.url = "github:numtide/flake-utils";
     niri-src.url = "github:zeroqn/niri/headless";
-    rio-src = {
-      url = "github:raphamorim/rio/d656326020ffe5959e221af7a7d1d8d82a6ab2db";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs =
@@ -17,11 +13,24 @@
       nixpkgs,
       flake-utils,
       niri-src,
-      rio-src,
     }:
     let
       releaseMeta = builtins.fromJSON (builtins.readFile ./release-assets.json);
       supportedSystems = builtins.attrNames releaseMeta.packages.niri.assets;
+
+      # ELYTerminal publishes its own release assets, so this pin replaces the
+      # release-assets.json entry the other packages derive from this repo's
+      # CI-built tarballs.
+      elyterminalRelease = {
+        owner = "ELY-Open-Source";
+        repo = "ELYTerminal";
+        version = "0.2.9";
+        assets."x86_64-linux" = {
+          name = "ELYTerminal-0.2.9-linux-x86_64.tar.gz";
+          url = "https://github.com/ELY-Open-Source/ELYTerminal/releases/download/v0.2.9/ELYTerminal-0.2.9-linux-x86_64.tar.gz";
+          hash = "sha256-pD+/x0a0TgDx65JgIBcCqLY8vwxRaNDaBUvfBjjQWXM=";
+        };
+      };
 
       niriRuntimeDeps =
         pkgs: with pkgs; [
@@ -39,18 +48,13 @@
           wayland
         ];
 
-      rioRuntimeDeps =
+      elyterminalRuntimeDeps =
         pkgs: with pkgs; [
           gcc-unwrapped
-          fontconfig
           libGL
+          libxcb
           libxkbcommon
           vulkan-loader
-          libx11
-          libxcursor
-          libxi
-          libxrandr
-          libxcb
           wayland
         ];
 
@@ -161,15 +165,14 @@
           };
         };
 
-      mkRioBinaryPackage =
+      mkElyterminalBinaryPackage =
         pkgs: system:
-        pkgs.callPackage ./rio-prebuilt-package.nix {
-          runtimeDeps = rioRuntimeDeps pkgs;
-          releaseAsset = releaseMeta.packages.rio.assets.${system} // {
+        pkgs.callPackage ./elyterminal/prebuilt-package.nix {
+          runtimeDeps = elyterminalRuntimeDeps pkgs;
+          releaseAsset = elyterminalRelease.assets.${system} // {
             inherit system;
-            inherit (releaseMeta) owner repo;
-            inherit (releaseMeta.release) tag;
-            inherit (releaseMeta.packages.rio) version;
+            inherit (elyterminalRelease) owner repo version;
+            tag = "v${elyterminalRelease.version}";
           };
         };
 
@@ -325,7 +328,7 @@
         let
           system = prev.stdenv.hostPlatform.system;
           hasNiriBinary = builtins.hasAttr system releaseMeta.packages.niri.assets;
-          hasRioBinary = builtins.hasAttr system releaseMeta.packages.rio.assets;
+          hasElyterminalBinary = builtins.hasAttr system elyterminalRelease.assets;
           hasSunshineBinary = builtins.hasAttr system releaseMeta.packages.sunshine.assets;
           hasSunshineCudaBinary = builtins.hasAttr system releaseMeta.packages."sunshine-cuda".assets;
           hasMoonlightBinary = builtins.hasAttr system releaseMeta.packages.moonlight.assets;
@@ -341,15 +344,6 @@
           niri-headless-release-build = niri-src.packages.${system}.default.overrideAttrs {
             doCheck = false;
           };
-          rio-headless-release-build = prev.callPackage ./rio-release-package.nix {
-            rio = rio-src.packages.${system}.default.overrideAttrs (oldAttrs: {
-              doCheck = false;
-              patches = (oldAttrs.patches or [ ]) ++ [
-                ./patches/rio-pr-1626.patch
-              ];
-            });
-            rioSource = rio-src;
-          };
           sunshine-headless-release-build = mkSunshineSourceBuild prev false;
           sunshine-headless-release-build-cuda = mkSunshineSourceBuild prev true;
           moonlight-headless-release-build = mkMoonlightSourceBuild prev;
@@ -363,8 +357,8 @@
           niri = mkNiriBinaryPackage prev system;
           niri-headless-bin = final.niri;
         }
-        // prev.lib.optionalAttrs hasRioBinary {
-          rio-headless-bin = mkRioBinaryPackage prev system;
+        // prev.lib.optionalAttrs hasElyterminalBinary {
+          elyterminal-headless-bin = mkElyterminalBinaryPackage prev system;
         }
         // prev.lib.optionalAttrs hasSunshineBinary {
           sunshine = mkSunshineBinaryPackage prev system false;
@@ -440,8 +434,7 @@
           niri-headless-bin = pkgs.niri-headless-bin;
           releaseBuild = pkgs.niri-headless-release-build;
 
-          rio-bin = pkgs.rio-headless-bin;
-          rioReleaseBuild = pkgs.rio-headless-release-build;
+          elyterminal-bin = pkgs.elyterminal-headless-bin;
 
           sunshine = pkgs.sunshine;
           sunshine-bin = pkgs.sunshine-bin;
@@ -485,7 +478,6 @@
             let
               ciRequired = [
                 "releaseBuild"
-                "rioReleaseBuild"
                 "sunshineReleaseBuild"
                 "sunshineReleaseBuildCuda"
                 "moonlightReleaseBuild"
@@ -519,13 +511,10 @@
               throw "niri prebuilt runtimeDeps libdisplay-info ${prebuiltLibdi.name} does not mirror the source build's ${sourceLibdi.name}"
             else
               pkgs.runCommand "niri-runtime-dep-mirror" { } "touch $out";
-          rio-package-metadata =
-            assert pkgs.rio-headless-bin.meta.mainProgram == "rio";
-            assert pkgs.rio != pkgs.rio-headless-bin;
-            assert
-              pkgs.rio-headless-release-build.passthru.sourceRevision
-              == "d656326020ffe5959e221af7a7d1d8d82a6ab2db";
-            pkgs.runCommand "rio-package-metadata" { } "touch $out";
+          elyterminal-package-metadata =
+            assert pkgs.elyterminal-headless-bin.meta.mainProgram == "elyterminal";
+            assert pkgs.elyterminal-headless-bin.version == "0.2.9";
+            pkgs.runCommand "elyterminal-package-metadata" { } "touch $out";
           sunshine-package-metadata =
             assert pkgs.sunshine == pkgs.sunshine-bin;
             assert pkgs.sunshine != pkgs.sunshine-bin-cuda;

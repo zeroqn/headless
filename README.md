@@ -1,9 +1,9 @@
 # Headless prebuilt Nix flake
 
-This repository builds and publishes prebuilt Nix package outputs for:
+This repository builds and publishes the prebuilt Nix package outputs below; ELYTerminal is repackaged from its own upstream release asset.
 
 - The `headless` branch of [`zeroqn/niri`](https://github.com/zeroqn/niri/tree/headless).
-- Rio commit [`d656326`](https://github.com/raphamorim/rio/commit/d656326020ffe5959e221af7a7d1d8d82a6ab2db).
+- ELYTerminal `0.2.9` ([ELY-Open-Source/ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal/releases/tag/v0.2.9)), repackaged from the upstream `x86_64-linux` release tarball: this repository does not build it.
 - Standard and CUDA-enabled Sunshine from the pinned source in `sunshine/source-package.nix`, carrying two local patches for the client microphone:
   - `sunshine/sunshine-mic-common.patch` — microphone stream constants for `third-party/moonlight-common-c` (`SS_ENC_MICROPHONE`, `MIC_PACKET_*`). **Drop it** once the pinned submodule defines those constants itself.
   - `sunshine/sunshine-mic.patch` — the microphone RTSP stream, per-client Opus decode and mixing, and the PipeWire virtual microphone (`sunshine-mic`). It also carries `strip_over_padding()` in `src/stream.cpp`: a shim that removes a second padding layer from microphone payloads, because OpenSSL builds of the forked `moonlight-common-c` pad twice (`src/MicrophoneStream.c`, `sendMicrophoneOpusData()` passes `CIPHER_FLAG_FINISH` together with `CIPHER_FLAG_PAD_TO_BLOCK_SIZE`, a combination `PlatformCrypto.h` forbids; the PSA backend pads only once). **Remove the shim, its function and its call site** once moonlight-harmony's pinned `nativelib/src/main/cpp/moonlight-common-c` no longer combines those flags and the released client has shipped.
@@ -20,8 +20,7 @@ Downstream NixOS systems install the release packages without compiling them loc
 - `packages.x86_64-linux.niri`
 - `packages.x86_64-linux.niri-headless-bin`
 - `packages.x86_64-linux.releaseBuild`
-- `packages.x86_64-linux.rio-bin`
-- `packages.x86_64-linux.rioReleaseBuild`
+- `packages.x86_64-linux.elyterminal-bin`
 - `packages.x86_64-linux.sunshine`
 - `packages.x86_64-linux.sunshine-bin`
 - `packages.x86_64-linux.sunshine-bin-cuda`
@@ -74,7 +73,7 @@ Import the provided module when NixOS configuration or another module should use
           };
 
           environment.systemPackages = [
-            pkgs.rio-headless-bin
+            pkgs.elyterminal-headless-bin
             pkgs.moonlight-qt
             pkgs.waypipe
             pkgs.mimalloc
@@ -88,7 +87,7 @@ Import the provided module when NixOS configuration or another module should use
 }
 ```
 
-The overlay does not replace nixpkgs `pkgs.rio`; Rio is exposed as `pkgs.rio-headless-bin`. The overlay replaces nixpkgs `pkgs.waypipe` with the prebuilt package and also exposes the same package as `pkgs.waypipe-bin`. The overlay replaces nixpkgs `pkgs.mimalloc` with the prebuilt `MI_SECURE=OFF` package and exposes the same package as `pkgs.mimalloc-bin`, so a downstream allocator override such as `nixpkgs.config.packageOverrides` or an `LD_PRELOAD=libmimalloc.so` wrapper resolves to mimalloc 3.7.1 instead of the 3.3.2 in nixpkgs. The `MI_SECURE=ON` and `MI_SECURE=FULL` builds are exposed as `pkgs.mimalloc-secure`/`pkgs.mimalloc-secure-bin` and `pkgs.mimalloc-secure-full`/`pkgs.mimalloc-secure-full-bin`; both install `libmimalloc-secure.so` and add a `libmimalloc.so` symlink to it. The overlay replaces nixpkgs `pkgs.mesa` with the patched prebuilt package and exposes the same package as `pkgs.mesa-headless-bin`, so `hardware.graphics.package` (which defaults to `pkgs.mesa`) resolves to the patched Mesa on AMD virtio-gpu native-context guests. Packages that build against `pkgs.mesa`'s non-`out` outputs should use `pkgs.mesa-headless-release-build` instead.
+The overlay does not replace any nixpkgs package with ELYTerminal; it is exposed as `pkgs.elyterminal-headless-bin`. The overlay replaces nixpkgs `pkgs.waypipe` with the prebuilt package and also exposes the same package as `pkgs.waypipe-bin`. The overlay replaces nixpkgs `pkgs.mimalloc` with the prebuilt `MI_SECURE=OFF` package and exposes the same package as `pkgs.mimalloc-bin`, so a downstream allocator override such as `nixpkgs.config.packageOverrides` or an `LD_PRELOAD=libmimalloc.so` wrapper resolves to mimalloc 3.7.1 instead of the 3.3.2 in nixpkgs. The `MI_SECURE=ON` and `MI_SECURE=FULL` builds are exposed as `pkgs.mimalloc-secure`/`pkgs.mimalloc-secure-bin` and `pkgs.mimalloc-secure-full`/`pkgs.mimalloc-secure-full-bin`; both install `libmimalloc-secure.so` and add a `libmimalloc.so` symlink to it. The overlay replaces nixpkgs `pkgs.mesa` with the patched prebuilt package and exposes the same package as `pkgs.mesa-headless-bin`, so `hardware.graphics.package` (which defaults to `pkgs.mesa`) resolves to the patched Mesa on AMD virtio-gpu native-context guests. Packages that build against `pkgs.mesa`'s non-`out` outputs should use `pkgs.mesa-headless-release-build` instead.
 
 For a CUDA-enabled Sunshine service, allow unfree packages in the downstream Nixpkgs configuration and select the CUDA package explicitly:
 
@@ -115,7 +114,7 @@ Without the overlay or module:
 ```nix
 environment.systemPackages = [
   headless.packages.${pkgs.system}.default
-  headless.packages.${pkgs.system}.rio-bin
+  headless.packages.${pkgs.system}.elyterminal-bin
   headless.packages.${pkgs.system}.sunshine-bin
   headless.packages.${pkgs.system}.moonlight-qt
   headless.packages.${pkgs.system}.waypipe
@@ -182,7 +181,7 @@ The standalone Moonlight Qt repository is not modified by this repository change
 
 `.github/workflows/build-release.yml` runs on pushes to `main` and:
 
-1. Builds Niri and Rio in one package group.
+1. Builds Niri in its own package group.
 2. Builds standard and CUDA Sunshine in a separate package group.
 3. Builds Moonlight Qt in an independent package group.
 4. Builds Waypipe in an independent package group.
@@ -204,7 +203,7 @@ Refresh only one publication group with:
 
 ```console
 PUBLISH_GROUPS=sunshine nix run .#update-release-assets
-PUBLISH_GROUPS=niri-rio nix run .#update-release-assets
+PUBLISH_GROUPS=niri nix run .#update-release-assets
 PUBLISH_GROUPS=moonlight nix run .#update-release-assets
 PUBLISH_GROUPS=waypipe nix run .#update-release-assets
 PUBLISH_GROUPS=mimalloc nix run .#update-release-assets

@@ -14,7 +14,7 @@ permissions:
   artifact-metadata: write
 
 jobs:
-  build-niri-rio:
+  build-niri:
     runs-on: ubuntu-latest
 
     steps:
@@ -30,10 +30,7 @@ jobs:
       - name: Build Niri
         run: nix build .#releaseBuild --out-link result-niri --print-build-logs
 
-      - name: Build Rio
-        run: nix build .#rioReleaseBuild --out-link result-rio --print-build-logs
-
-      - name: Package Niri and Rio
+      - name: Package Niri
         run: |
           set -euo pipefail
 
@@ -41,42 +38,25 @@ jobs:
           tar -czf "$niri_archive" -C "$(readlink -f result-niri)" .
           sha256sum "$niri_archive" >"$niri_archive.sha256"
 
-          rio_archive="rio-d656326-x86_64-linux.tar.gz"
-          tar -czf "$rio_archive" -C "$(readlink -f result-rio)" .
-          sha256sum "$rio_archive" >"$rio_archive.sha256"
-
-          test -x result-rio/bin/rio
-          test -e result-rio/share/terminfo/r/rio
-          test -e result-rio/share/terminfo/x/xterm-rio
-          test -f result-rio/share/applications/rio.desktop
-          test -f result-rio/share/icons/hicolor/scalable/apps/rio.svg
-          test -f result-rio/share/man/man1/rio.1
-          test -f result-rio/share/man/man5/rio.5
-          test -f result-rio/share/man/man5/rio-bindings.5
-
-      - name: Attest Niri and Rio archives
+      - name: Attest Niri archive
         id: attest
         uses: actions/attest@v4
         with:
-          subject-path: |
-            niri-headless-main-x86_64-linux.tar.gz
-            rio-d656326-x86_64-linux.tar.gz
+          subject-path: niri-headless-main-x86_64-linux.tar.gz
 
-      - name: Prepare Niri and Rio attestation asset
+      - name: Prepare Niri attestation asset
         run: |
           cp "${{ steps.attest.outputs.bundle-path }}" \
-            niri-rio-main-build-x86_64-linux.sigstore.json
+            niri-main-build-x86_64-linux.sigstore.json
 
-      - name: Upload Niri and Rio publication inputs
+      - name: Upload Niri publication inputs
         uses: actions/upload-artifact@v4
         with:
-          name: publish-niri-rio
+          name: publish-niri
           path: |
             niri-headless-main-x86_64-linux.tar.gz
             niri-headless-main-x86_64-linux.tar.gz.sha256
-            rio-d656326-x86_64-linux.tar.gz
-            rio-d656326-x86_64-linux.tar.gz.sha256
-            niri-rio-main-build-x86_64-linux.sigstore.json
+            niri-main-build-x86_64-linux.sigstore.json
 
   build-sunshine:
     runs-on: ubuntu-latest
@@ -279,9 +259,9 @@ jobs:
         uses: actions/attest@v4
         with:
           subject-path: |
-            mimalloc-3.7.1-x86_64-linux.tar.gz
-            mimalloc-secure-3.7.1-x86_64-linux.tar.gz
-            mimalloc-secure-full-3.7.1-x86_64-linux.tar.gz
+            mimalloc-3.7.2-x86_64-linux.tar.gz
+            mimalloc-secure-3.7.2-x86_64-linux.tar.gz
+            mimalloc-secure-full-3.7.2-x86_64-linux.tar.gz
 
       - name: Prepare mimalloc attestation asset
         run: |
@@ -293,23 +273,23 @@ jobs:
         with:
           name: publish-mimalloc
           path: |
-            mimalloc-3.7.1-x86_64-linux.tar.gz
-            mimalloc-3.7.1-x86_64-linux.tar.gz.sha256
-            mimalloc-secure-3.7.1-x86_64-linux.tar.gz
-            mimalloc-secure-3.7.1-x86_64-linux.tar.gz.sha256
-            mimalloc-secure-full-3.7.1-x86_64-linux.tar.gz
-            mimalloc-secure-full-3.7.1-x86_64-linux.tar.gz.sha256
+            mimalloc-3.7.2-x86_64-linux.tar.gz
+            mimalloc-3.7.2-x86_64-linux.tar.gz.sha256
+            mimalloc-secure-3.7.2-x86_64-linux.tar.gz
+            mimalloc-secure-3.7.2-x86_64-linux.tar.gz.sha256
+            mimalloc-secure-full-3.7.2-x86_64-linux.tar.gz
+            mimalloc-secure-full-3.7.2-x86_64-linux.tar.gz.sha256
             mimalloc-main-build-x86_64-linux.sigstore.json
 
   publish:
     needs:
-      - build-niri-rio
+      - build-niri
       - build-sunshine
       - build-moonlight
       - build-waypipe
       - build-mimalloc
 
-    if: always() && (needs.build-niri-rio.result == 'success' || needs.build-sunshine.result == 'success' || needs.build-moonlight.result == 'success' || needs.build-waypipe.result == 'success' || needs.build-mimalloc.result == 'success')
+    if: always() && (needs.build-niri.result == 'success' || needs.build-sunshine.result == 'success' || needs.build-moonlight.result == 'success' || needs.build-waypipe.result == 'success' || needs.build-mimalloc.result == 'success')
     runs-on: ubuntu-latest
     concurrency:
       group: headless-main-build-publisher
@@ -322,11 +302,11 @@ jobs:
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
 
-      - name: Download Niri and Rio publication inputs
-        if: needs.build-niri-rio.result == 'success'
+      - name: Download Niri publication inputs
+        if: needs.build-niri.result == 'success'
         uses: actions/download-artifact@v4
         with:
-          name: publish-niri-rio
+          name: publish-niri
           path: publish
 
       - name: Download Sunshine publication inputs
@@ -359,7 +339,7 @@ jobs:
 
       - name: Select published package groups
         env:
-          NIRI_RIO_RESULT: ${{ needs.build-niri-rio.result }}
+          NIRI_RESULT: ${{ needs.build-niri.result }}
           SUNSHINE_RESULT: ${{ needs.build-sunshine.result }}
           MOONLIGHT_RESULT: ${{ needs.build-moonlight.result }}
           WAYPIPE_RESULT: ${{ needs.build-waypipe.result }}
@@ -368,8 +348,8 @@ jobs:
         run: |
           set -euo pipefail
           groups=()
-          if [[ "$NIRI_RIO_RESULT" == success ]]; then
-            groups+=(niri-rio)
+          if [[ "$NIRI_RESULT" == success ]]; then
+            groups+=(niri)
           fi
           if [[ "$SUNSHINE_RESULT" == success ]]; then
             groups+=(sunshine)

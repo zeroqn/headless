@@ -6,9 +6,7 @@ manifest_path="${1:-release-assets.json}"
 repo="${GITHUB_REPO:-zeroqn/headless}"
 release_tag="${RELEASE_TAG:-main-build}"
 api_url="${GITHUB_API_URL:-https://api.github.com}"
-publish_groups="${PUBLISH_GROUPS:-niri-rio,sunshine,moonlight,waypipe,mimalloc,mesa}"
-rio_revision="${RIO_REVISION:-d656326020ffe5959e221af7a7d1d8d82a6ab2db}"
-rio_version="${RIO_VERSION:-0.4.12-${rio_revision:0:7}}"
+publish_groups="${PUBLISH_GROUPS:-niri,sunshine,moonlight,waypipe,mimalloc,mesa}"
 sunshine_revision="${SUNSHINE_REVISION:-b12662e562b319f942f459404fe766a79748bb6a}"
 sunshine_version="${SUNSHINE_VERSION:-2026.11.27.vulkan}"
 moonlight_revision="${MOONLIGHT_REVISION:-8369d1a0e11b999d4d1598f62ca5f6dea49602fb}"
@@ -30,8 +28,8 @@ has_group() {
   [[ ",${publish_groups}," == *",$1,"* ]]
 }
 
-if ! has_group niri-rio && ! has_group sunshine && ! has_group moonlight && ! has_group waypipe && ! has_group mimalloc && ! has_group mesa; then
-  echo "PUBLISH_GROUPS must include niri-rio, sunshine, moonlight, waypipe, mimalloc, mesa, or a comma-separated combination" >&2
+if ! has_group niri && ! has_group sunshine && ! has_group moonlight && ! has_group waypipe && ! has_group mimalloc && ! has_group mesa; then
+  echo "PUBLISH_GROUPS must include niri, sunshine, moonlight, waypipe, mimalloc, mesa, or a comma-separated combination" >&2
   exit 1
 fi
 
@@ -124,9 +122,8 @@ short_commit="$(
   jq --raw-output '(.target_commitish // .tag_name // "unknown")[:12]' <<<"$release_json"
 )"
 
-if has_group niri-rio; then
+if has_group niri; then
   collect_assets niri "niri-headless-main-"
-  collect_assets rio "rio-${rio_revision:0:7}-"
 
   jq \
     --arg owner "$owner" \
@@ -134,10 +131,7 @@ if has_group niri-rio; then
     --arg tag "$release_tag" \
     --arg niri_version "${release_tag}-${short_commit}" \
     --arg niri_revision "$short_commit" \
-    --arg rio_version "$rio_version" \
-    --arg rio_revision "$rio_revision" \
-    --slurpfile niri_assets "$workdir/niri-assets.json" \
-    --slurpfile rio_assets "$workdir/rio-assets.json" '
+    --slurpfile niri_assets "$workdir/niri-assets.json" '
       .owner = $owner
       | .repo = $repo
       | .release.tag = $tag
@@ -145,11 +139,6 @@ if has_group niri-rio; then
           version: $niri_version,
           revision: $niri_revision,
           assets: ($niri_assets[0] | from_entries)
-        }
-      | .packages.rio = {
-          version: $rio_version,
-          revision: $rio_revision,
-          assets: ($rio_assets[0] | from_entries)
         }
     ' "$workdir/manifest.json" >"$workdir/manifest.next.json"
   mv "$workdir/manifest.next.json" "$workdir/manifest.json"
