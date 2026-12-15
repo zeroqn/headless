@@ -234,9 +234,16 @@ jobs:
 
       - name: Build mimalloc
         run: |
-          nix build .#mimallocReleaseBuild --out-link result-mimalloc --print-build-logs
-          nix build .#mimalloc-secureReleaseBuild --out-link result-mimalloc-secure --print-build-logs
-          nix build .#mimalloc-secure-fullReleaseBuild --out-link result-mimalloc-secure-full --print-build-logs
+          set -euo pipefail
+          for pair in \
+            "mimalloc mimallocReleaseBuild" \
+            "mimalloc-secure mimalloc-secureReleaseBuild" \
+            "mimalloc-secure-full mimalloc-secure-fullReleaseBuild"; do
+            read -r variant attr <<<"$pair"
+            nix build ".#$attr" --out-link "result-$variant" --print-build-logs
+            dev=$(nix build ".#$attr.dev" --no-link --print-out-paths)
+            ln -sfn "$dev" "result-$variant.dev"
+          done
 
       - name: Package mimalloc
         run: |
@@ -244,9 +251,17 @@ jobs:
 
           for variant in mimalloc mimalloc-secure mimalloc-secure-full; do
             result="result-$variant"
-            archive="$variant-3.7.1-x86_64-linux.tar.gz"
+            archive="$variant-3.7.2-x86_64-linux.tar.gz"
             test -e "$result/lib/libmimalloc.so"
-            tar -czf "$archive" -C "$(readlink -f "$result")" .
+            test -e "$result.dev/include/mimalloc.h"
+            test -e "$result.dev/lib/pkgconfig/mimalloc.pc"
+            stage=$(mktemp -d)
+            cp -a "$(readlink -f "$result")"/. "$stage"/
+            chmod -R u+w "$stage"
+            cp -a "$(readlink -f "$result.dev")"/. "$stage"/
+            chmod -R u+w "$stage"
+            tar -czf "$archive" -C "$stage" .
+            rm -rf "$stage"
             sha256sum "$archive" >"$archive.sha256"
           done
 
