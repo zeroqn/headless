@@ -23,7 +23,7 @@
         "x86_64-linux": {
           "name": "sunshine-main-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/sunshine-main-x86_64-linux.tar.gz",
-          "hash": "sha256-aPk4UuqAlS74ZD8IjWY0vlKaNRIDmAE1J6sEmVu7Jbc="
+          "hash": "sha256-MqyX7xo0l6TL1PHvrfvJpWtvmXNP9LELlhqkSFgFeIQ="
         }
       }
     },
@@ -34,7 +34,7 @@
         "x86_64-linux": {
           "name": "sunshine-main-cuda-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/sunshine-main-cuda-x86_64-linux.tar.gz",
-          "hash": "sha256-quqGYAKyHB7BjEZ2VsVmw53S5+pLeum/raCLbB6z1O0="
+          "hash": "sha256-XO/OtVWGaTUP8a+iPz+beAqOF9+b6Xhnx87LIuOjiUQ="
         }
       }
     },
@@ -61,35 +61,35 @@
       }
     },
     "mimalloc": {
-      "version": "3.7.1",
-      "revision": "3.7.1",
+      "version": "3.7.2",
+      "revision": "3.7.2",
       "assets": {
         "x86_64-linux": {
-          "name": "mimalloc-3.7.1-x86_64-linux.tar.gz",
-          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-3.7.1-x86_64-linux.tar.gz",
-          "hash": "sha256-E3Pgbk6ibAvNiCg5r1wU27kob7W9c26F5I5hLCsvCSs="
+          "name": "mimalloc-3.7.2-x86_64-linux.tar.gz",
+          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-3.7.2-x86_64-linux.tar.gz",
+          "hash": "sha256-tkprq+ZPnI4SFNGETYaaZEfAdLndpkUK/32MMa15SXQ="
         }
       }
     },
     "mimalloc-secure": {
-      "version": "3.7.1",
-      "revision": "3.7.1",
+      "version": "3.7.2",
+      "revision": "3.7.2",
       "assets": {
         "x86_64-linux": {
-          "name": "mimalloc-secure-3.7.1-x86_64-linux.tar.gz",
-          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-secure-3.7.1-x86_64-linux.tar.gz",
-          "hash": "sha256-nfYIzpK/ApZ9fT8AfTxVqWc5RUSVQedzB4yAvghTPcg="
+          "name": "mimalloc-secure-3.7.2-x86_64-linux.tar.gz",
+          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-secure-3.7.2-x86_64-linux.tar.gz",
+          "hash": "sha256-6VivhcdD7x7CEDAi2srFDcp0J6kt1Hrq7zAsnL1usdA="
         }
       }
     },
     "mimalloc-secure-full": {
-      "version": "3.7.1",
-      "revision": "3.7.1",
+      "version": "3.7.2",
+      "revision": "3.7.2",
       "assets": {
         "x86_64-linux": {
-          "name": "mimalloc-secure-full-3.7.1-x86_64-linux.tar.gz",
-          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-secure-full-3.7.1-x86_64-linux.tar.gz",
-          "hash": "sha256-OvdloE5dFXtiZ5VfruSDpk/KmPDzMRv9llSN1lldRCM="
+          "name": "mimalloc-secure-full-3.7.2-x86_64-linux.tar.gz",
+          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-secure-full-3.7.2-x86_64-linux.tar.gz",
+          "hash": "sha256-3uSqraBHIxgl48NnwANN1wrwP8H1xhGeIzzeJUNow/o="
         }
       }
     },
