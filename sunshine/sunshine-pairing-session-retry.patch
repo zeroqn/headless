@@ -1,5 +1,5 @@
 diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
-index 0083b12..8ee3615 100644
+index 469458a..a9b44be 100644
 --- a/src/nvhttp.cpp
 +++ b/src/nvhttp.cpp
 @@ -783,13 +783,34 @@ namespace nvhttp {
@@ -70,7 +70,7 @@ index 0083b12..8ee3615 100644
      }
      switch (insert_result) {
 diff --git a/src/nvhttp.h b/src/nvhttp.h
-index a7c0fc9..7441f08 100644
+index bac40b4..2c7560f 100644
 --- a/src/nvhttp.h
 +++ b/src/nvhttp.h
 @@ -217,21 +217,24 @@ namespace nvhttp {

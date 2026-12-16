@@ -125,7 +125,7 @@ index c5d412c..d531d0a 100644
            pa_mainloop_quit(loop.get(), 0);
            worker.join();
 diff --git a/src/rtsp.cpp b/src/rtsp.cpp
-index 5f2342f..475f56b 100644
+index 421c738..fee8292 100644
 --- a/src/rtsp.cpp
 +++ b/src/rtsp.cpp
 @@ -666,15 +666,17 @@ namespace rtsp_stream {
@@ -161,10 +161,10 @@ index 5f2342f..475f56b 100644
      return cleared;
    }
 diff --git a/src/stream.cpp b/src/stream.cpp
-index 0c06a05..739346e 100644
+index 6b8ee7f..efb2ef0 100644
 --- a/src/stream.cpp
 +++ b/src/stream.cpp
-@@ -3202,7 +3202,15 @@ namespace stream {
+@@ -3273,7 +3273,15 @@ namespace stream {
       * @brief Stop the active streaming session and prevent new packets from being queued.
       */
      void stop(session_t &session) {

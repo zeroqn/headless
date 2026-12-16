@@ -1,8 +1,8 @@
 diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
-index a8f98d5..0083b12 100644
+index f8a2251..469458a 100644
 --- a/src/nvhttp.cpp
 +++ b/src/nvhttp.cpp
-@@ -9,10 +9,17 @@
+@@ -9,11 +9,17 @@
  #include <algorithm>
  #include <array>
  #include <chrono>
@@ -10,7 +10,7 @@ index a8f98d5..0083b12 100644
 +#include <deque>
  #include <filesystem>
  #include <format>
-+#include <fstream>
+ #include <fstream>
 +#include <functional>
 +#include <future>
  #include <mutex>
@@ -20,7 +20,7 @@ index a8f98d5..0083b12 100644
  #include <utility>
  
  // lib includes
-@@ -45,6 +52,144 @@ using namespace std::literals;
+@@ -46,6 +52,144 @@ using namespace std::literals;
  
  namespace nvhttp {
  
@@ -165,7 +165,7 @@ index a8f98d5..0083b12 100644
    static constexpr std::string_view EMPTY_PROPERTY_TREE_ERROR_MSG = "Property tree is empty. Probably, control flow got interrupted by an unexpected C++ exception. This is a bug in Sunshine. Moonlight-qt will report Malformed XML (missing root element)."sv;
  
    namespace fs = std::filesystem;
-@@ -1431,14 +1576,23 @@ namespace nvhttp {
+@@ -1432,14 +1576,23 @@ namespace nvhttp {
  
        // We want to prepare display only if there are no active sessions at
        // the moment. This should be done before probing encoders as it could
@@ -192,7 +192,7 @@ index a8f98d5..0083b12 100644
          tree.put("root.<xmlattr>.status_code", 503);
          tree.put("root.<xmlattr>.status_message", "Failed to initialize video capture/encoding. Is a display connected and turned on?");
          tree.put("root.gamesession", 0);
-@@ -1543,14 +1697,23 @@ namespace nvhttp {
+@@ -1544,14 +1697,23 @@ namespace nvhttp {
      if (no_active_sessions) {
        // We want to prepare display only if there are no active sessions at
        // the moment. This should be done before probing encoders as it could

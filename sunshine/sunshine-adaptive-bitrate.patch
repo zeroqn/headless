@@ -1,0 +1,3078 @@
+diff --git a/cmake/compile_definitions/common.cmake b/cmake/compile_definitions/common.cmake
+index 40cfcc1..2b3db30 100644
+--- a/cmake/compile_definitions/common.cmake
++++ b/cmake/compile_definitions/common.cmake
+@@ -196,6 +196,8 @@ set(SUNSHINE_TARGET_FILES
+         "${CMAKE_SOURCE_DIR}/src/thread_pool.h"
+         "${CMAKE_SOURCE_DIR}/src/thread_safe.h"
+         "${CMAKE_SOURCE_DIR}/src/sync.h"
++        "${CMAKE_SOURCE_DIR}/src/bitrate_controller.h"
++        "${CMAKE_SOURCE_DIR}/src/bitrate_controller.cpp"
+         "${CMAKE_SOURCE_DIR}/src/round_robin.h"
+         "${CMAKE_SOURCE_DIR}/src/stat_trackers.h"
+         "${CMAKE_SOURCE_DIR}/src/stat_trackers.cpp"
+diff --git a/docs/configuration.md b/docs/configuration.md
+index bbe16d3..fc9b4c5 100644
+--- a/docs/configuration.md
++++ b/docs/configuration.md
+@@ -1555,6 +1555,307 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
+     </tr>
+ </table>
+ 
++### bitrate_mode
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            How Sunshine chooses the video bitrate during a stream.
++
++            With <code>fixed</code>, the stream uses the bitrate requested by Moonlight for the whole session.
++
++            With <code>adaptive</code>, Sunshine follows the network instead (MACCA: Multi-state AIMD with Cubic
++            Convergence Adaptation). When the bandwidth to the client drops, packets queue up and the round-trip time
++            (RTT) rises; Sunshine lowers the bitrate before the queue turns into stutter or a disconnect, and raises it
++            again once the path is clear. It only uses the RTT Sunshine already measures on the control stream, so it
++            works with any Moonlight client and needs no client setting.
++            <ul>
++              <li><b>Decrease:</b> when the RTT stays above [abr_rtt_threshold_ms](#abr_rtt_threshold_ms) for
++                  [abr_hysteresis_ms](#abr_hysteresis_ms), the bitrate is multiplied by [abr_beta](#abr_beta).
++                  While congestion lasts, another decrease follows after each further hysteresis window, down to
++                  [abr_min_kbps](#abr_min_kbps). Shorter spikes are ignored.</li>
++              <li><b>Recovery:</b> when the RTT stays below the threshold minus [abr_margin_ms](#abr_margin_ms)
++                  for [abr_stable_time_ms](#abr_stable_time_ms), the bitrate starts rising along a cubic curve: fast
++                  at first, levelling off near the rate held before the last decrease after
++                  [abr_cubic_recovery_ms](#abr_cubic_recovery_ms), then probing above it.</li>
++              <li><b>Fast convergence:</b> when a decrease comes before the previous recovery finished, the next
++                  recovery aims lower, closer to the bandwidth actually available
++                  ([abr_fast_convergence](#abr_fast_convergence)).</li>
++              <li>The bitrate changes at most once per second and never goes above the bitrate requested by Moonlight,
++                  [max_bitrate](#max_bitrate) or [abr_max_kbps](#abr_max_kbps).</li>
++            </ul>
++            The default values suit most networks: start by enabling adaptive mode alone. On paths with a high base
++            latency (for example streaming over the internet with an RTT near 100 ms), raise
++            [abr_rtt_threshold_ms](#abr_rtt_threshold_ms) above the usual RTT, or the bitrate will be lowered
++            needlessly. The options are read when a stream starts, so reconnect Moonlight after changing them.
++            With <code>min_log_level = debug</code>, each change is logged as
++            <code>Adaptive bitrate: target … kbps (RTT … ms)</code>.
++            @note{Runtime bitrate changes are supported by FFmpeg-based encoders (VA-API, AMF, QuickSync, software)
++            and by VideoToolbox. FFmpeg-based encoders are reopened at each change, which sends a key frame.
++            The native NVENC encoder does not support runtime changes yet and keeps a fixed bitrate.}
++            @warning{With VideoToolbox, a bitrate that is too low for the resolution and content can make the encoder
++            drop frames, which forces a key frame on every frame and makes the stream stutter. This also happens
++            with a low fixed bitrate. When using adaptive mode on macOS, set [abr_min_kbps](#abr_min_kbps) above that
++            level; see [Troubleshooting](troubleshooting.md#stream-stutters-at-low-bitrates-with-videotoolbox).}
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            fixed
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            bitrate_mode = adaptive
++            @endcode</td>
++    </tr>
++    <tr>
++        <td rowspan="2">Choices</td>
++        <td>fixed</td>
++        <td>Stream at the bitrate requested by Moonlight.</td>
++    </tr>
++    <tr>
++        <td>adaptive</td>
++        <td>Adjust the bitrate to the network conditions.</td>
++    </tr>
++</table>
++
++### abr_rtt_threshold_ms
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            Round-trip time, in milliseconds, above which the network is treated as congested. Only used when [bitrate_mode](#bitrate_mode) is <code>adaptive</code>.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            100
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Range</td>
++        <td colspan="2">1-10000</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_rtt_threshold_ms = 100
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_margin_ms
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            The round-trip time must be this many milliseconds below [abr_rtt_threshold_ms](#abr_rtt_threshold_ms) to count as a clear path. Between the two values the bitrate is held.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            20
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Range</td>
++        <td colspan="2">0-10000</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_margin_ms = 20
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_hysteresis_ms
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            How long, in milliseconds, the round-trip time must stay above the threshold before the bitrate is decreased. Shorter spikes are ignored.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            2000
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Range</td>
++        <td colspan="2">0-60000</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_hysteresis_ms = 2000
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_stable_time_ms
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            How long, in milliseconds, the path must stay clear before each bitrate increase.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            1000
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Range</td>
++        <td colspan="2">0-60000</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_stable_time_ms = 1000
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_beta
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            Factor applied to the bitrate on each decrease. For example, <code>0.7</code> keeps 70% of the current bitrate.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            0.7
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Range</td>
++        <td colspan="2">0.1-0.95</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_beta = 0.7
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_cubic_recovery_ms
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            Time, in milliseconds, the bitrate takes to return to the rate held before the last decrease. The recovery is fast at first, levels off near that rate, then keeps probing for more bandwidth.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            15000
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Range</td>
++        <td colspan="2">1000-120000</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_cubic_recovery_ms = 15000
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_fast_convergence
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            When a decrease happens before the bitrate has fully recovered, aim the next recovery lower, closer to the bandwidth actually available.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            enabled
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_fast_convergence = disabled
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_min_kbps
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            Lowest bitrate, in Kbps, the adaptive mode will use.
++            @tip{With VideoToolbox, keep this above the bitrate where the encoder starts dropping frames. On an Apple M5,
++            1080p60 with high-motion video needed about 6000 Kbps.}
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            1000
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_min_kbps = 2000
++            @endcode</td>
++    </tr>
++</table>
++
++### abr_max_kbps
++
++<table>
++    <tr>
++        <td>Description</td>
++        <td colspan="2">
++            Highest bitrate, in Kbps, the adaptive mode will use. If set to 0, it uses the bitrate requested by Moonlight. The bitrate requested by Moonlight and [max_bitrate](#max_bitrate) are never exceeded.
++        </td>
++    </tr>
++    <tr>
++        <td>Default</td>
++        <td colspan="2">@code{}
++            0
++            @endcode</td>
++    </tr>
++    <tr>
++        <td>Example</td>
++        <td colspan="2">@code{}
++            abr_max_kbps = 20000
++            @endcode</td>
++    </tr>
++</table>
++
+ ### max_stream_resolution
+ 
+ <table>
+diff --git a/docs/troubleshooting.md b/docs/troubleshooting.md
+index 945ba34..c18f437 100644
+--- a/docs/troubleshooting.md
++++ b/docs/troubleshooting.md
+@@ -344,6 +344,23 @@ Try this.
+ launchctl load -w /Library/LaunchAgents/org.freedesktop.dbus-session.plist
+ ```
+ 
++### Stream stutters at low bitrates with VideoToolbox
++With the VideoToolbox encoder, a bitrate that is too low for the stream's resolution and content can make the encoder
++drop frames. Sunshine then recreates the encoder, so every frame is sent as a key frame and the stream stutters at
++reduced frame rate. The log shows repeated lines like:
++
++```
++Error: VideoToolbox dropped a frame
++Info: Creating encoder [hevc_vt]
++```
++
++This happens with a low fixed bitrate as well as with [adaptive bitrate](configuration.md#bitrate_mode). For example,
++on an Apple M5 streaming 1080p60 high-motion video, it happened below about 5 Mbps.
++
++* With a fixed bitrate, raise the bitrate in Moonlight or lower the resolution or frame rate.
++* With adaptive bitrate, set [abr_min_kbps](configuration.md#abr_min_kbps) above that level, e.g.
++  `abr_min_kbps = 6000` for 1080p60.
++
+ ## Windows
+ 
+ ### No gamepad detected
+diff --git a/src/bitrate_controller.cpp b/src/bitrate_controller.cpp
+new file mode 100644
+index 0000000..fa6c46d
+--- /dev/null
++++ b/src/bitrate_controller.cpp
+@@ -0,0 +1,91 @@
++/**
++ * @file src/bitrate_controller.cpp
++ * @brief Definitions for the MACCA adaptive bitrate controller.
++ */
++// header include
++#include "bitrate_controller.h"
++
++// standard includes
++#include <algorithm>
++#include <cmath>
++
++namespace bitrate {
++
++  using std::chrono::milliseconds;
++
++  bitrate_controller_t::bitrate_controller_t(int initial_kbps, const params_t &params):
++      params {params},
++      max_kbps {params.max_kbps > 0 ? std::min(params.max_kbps, initial_kbps) : initial_kbps},
++      min_kbps {std::min(params.min_kbps, max_kbps)},
++      current_kbps {max_kbps},
++      last_known_good {max_kbps} {
++  }
++
++  std::optional<int> bitrate_controller_t::on_sample(std::chrono::steady_clock::time_point now, std::uint32_t rtt_ms) {
++    const auto rtt = static_cast<std::int64_t>(rtt_ms);
++
++    // Track the congested and clear streaks on every sample.
++    if (rtt > params.rtt_threshold_ms) {
++      if (!rtt_over_since) {
++        rtt_over_since = now;
++      }
++    } else {
++      rtt_over_since.reset();
++    }
++
++    if (rtt < params.rtt_threshold_ms - params.margin_ms) {
++      if (!rtt_clear_since) {
++        rtt_clear_since = now;
++      }
++    } else {
++      rtt_clear_since.reset();
++    }
++
++    if (last_decision_at && now - *last_decision_at < milliseconds(params.decision_interval_ms)) {
++      return std::nullopt;
++    }
++    last_decision_at = now;
++
++    // Decrease after sustained congestion.
++    if (rtt_over_since && now - *rtt_over_since >= milliseconds(params.hysteresis_ms)) {
++      const int new_kbps = std::max(static_cast<int>(current_kbps * params.beta), min_kbps);
++      if (new_kbps == current_kbps) {
++        return std::nullopt;
++      }
++
++      if (params.fast_convergence && current_kbps < last_known_good) {
++        last_known_good = static_cast<int>(current_kbps * (1.0 + params.beta) / 2.0);
++      } else {
++        last_known_good = current_kbps;
++      }
++      current_kbps = new_kbps;
++      last_decrease_at = now;
++
++      // A further decrease needs another full hysteresis window of congestion.
++      rtt_over_since = now;
++      return current_kbps;
++    }
++
++    // Increase along the cubic curve after a sustained clear path.
++    if (last_decrease_at && rtt_clear_since && now - *rtt_clear_since >= milliseconds(params.stable_time_ms)) {
++      const double t = std::chrono::duration<double>(now - *last_decrease_at).count();
++      const double k = params.cubic_recovery_ms / 1000.0;
++      const double c = (1.0 - params.beta) * last_known_good / (k * k * k);
++      const double target = c * std::pow(t - k, 3) + last_known_good;
++      // Clamp before converting: far from the last decrease the curve exceeds the range of int.
++      const auto new_kbps = static_cast<int>(std::clamp(target, static_cast<double>(current_kbps), static_cast<double>(max_kbps)));
++      if (new_kbps == current_kbps) {
++        return std::nullopt;
++      }
++
++      current_kbps = new_kbps;
++
++      // The next increase needs another full stable window.
++      rtt_clear_since = now;
++      return current_kbps;
++    }
++
++    return std::nullopt;
++  }
++
++}  // namespace bitrate
+diff --git a/src/bitrate_controller.h b/src/bitrate_controller.h
+new file mode 100644
+index 0000000..a2653a8
+--- /dev/null
++++ b/src/bitrate_controller.h
+@@ -0,0 +1,105 @@
++/**
++ * @file src/bitrate_controller.h
++ * @brief Declarations for the MACCA adaptive bitrate controller.
++ *
++ * MACCA (Multi-state AIMD with Cubic Convergence Adaptation) is a server-side
++ * adaptive bitrate policy that only needs the ENet round-trip time Sunshine
++ * already measures for every client, so it works with unmodified Moonlight clients.
++ *
++ * - Decrease: when the RTT stays above `rtt_threshold_ms` for `hysteresis_ms`,
++ *   the target is cut to `max(beta * target, min_kbps)`.
++ * - Increase: when the RTT stays below `rtt_threshold_ms - margin_ms` for
++ *   `stable_time_ms`, the target follows the CUBIC recovery curve
++ *   `B(t) = C * (t - K)^3 + L`, where `t` is the time since the last decrease,
++ *   `L` is the rate held before that decrease, `K = cubic_recovery_ms` and
++ *   `C = (1 - beta) * L / K^3`. The curve recovers quickly towards `L`, levels
++ *   off around it, then probes beyond it.
++ * - Fast convergence: when a decrease happens before the rate has recovered to
++ *   `L`, `L` is lowered to `target * (1 + beta) / 2`, so the next recovery aims
++ *   closer to the capacity actually available.
++ *
++ * Decisions are taken at most once every `decision_interval_ms`, independently of the frame rate.
++ */
++#pragma once
++
++// standard includes
++#include <chrono>
++#include <cstdint>
++#include <optional>
++
++namespace bitrate {
++
++  /**
++   * @brief Tunable parameters of the MACCA policy.
++   *        Times are in milliseconds and bitrates in kbps.
++   */
++  struct params_t {
++    int rtt_threshold_ms = 100;  ///< RTT above this value is treated as congestion.
++    int hysteresis_ms = 2000;  ///< Continuous congested time before a decrease.
++    int margin_ms = 20;  ///< The RTT must be below `rtt_threshold_ms - margin_ms` to count as clear.
++    int stable_time_ms = 1000;  ///< Continuous clear time before each increase.
++    double beta = 0.7;  ///< Multiplicative decrease factor, in (0, 1).
++    int cubic_recovery_ms = 15000;  ///< Time the cubic curve takes to return to the rate held before the last decrease (K).
++    bool fast_convergence = true;  ///< Lower the recovery target when a decrease happens before recovery completes.
++    int min_kbps = 1000;  ///< Bitrate floor.
++    int max_kbps = 0;  ///< Bitrate ceiling; 0 or a value above the negotiated bitrate means the negotiated bitrate.
++    int decision_interval_ms = 1000;  ///< Minimum interval between two decisions.
++  };
++
++  /**
++   * @brief Per-session MACCA controller.
++   *
++   * The controller only holds the policy. The caller feeds it one RTT sample per
++   * sent frame and forwards any new target to the encoder.
++   */
++  class bitrate_controller_t {
++  public:
++    /**
++     * @brief Construct a controller that starts at the negotiated bitrate.
++     *
++     * @param initial_kbps Bitrate negotiated with the client, in kbps.
++     * @param params Policy parameters.
++     */
++    bitrate_controller_t(int initial_kbps, const params_t &params);
++
++    /**
++     * @brief Feed one RTT observation.
++     *
++     * @param now Time of the observation.
++     * @param rtt_ms Smoothed round-trip time to the client, in milliseconds.
++     * @return The new target bitrate in kbps when it changes, otherwise `std::nullopt`.
++     */
++    std::optional<int> on_sample(std::chrono::steady_clock::time_point now, std::uint32_t rtt_ms);
++
++    /**
++     * @brief Get the bitrate currently requested from the encoder.
++     *
++     * @return Target bitrate in kbps.
++     */
++    int current_target_kbps() const {
++      return current_kbps;
++    }
++
++    /**
++     * @brief Get the rate the cubic recovery currently aims at.
++     *
++     * @return Recovery target `L` in kbps.
++     */
++    int recovery_target_kbps() const {
++      return last_known_good;
++    }
++
++  private:
++    params_t params;  ///< Policy parameters.
++    int max_kbps;  ///< Effective ceiling.
++    int min_kbps;  ///< Effective floor, never above the ceiling.
++    int current_kbps;  ///< Current target.
++    int last_known_good;  ///< Rate held before the most recent decrease (L).
++
++    std::optional<std::chrono::steady_clock::time_point> rtt_over_since;  ///< Start of the current congested streak.
++    std::optional<std::chrono::steady_clock::time_point> rtt_clear_since;  ///< Start of the current clear streak.
++    std::optional<std::chrono::steady_clock::time_point> last_decision_at;  ///< Last decision time.
++    std::optional<std::chrono::steady_clock::time_point> last_decrease_at;  ///< Origin of the cubic recovery curve.
++  };
++
++}  // namespace bitrate
+diff --git a/src/config.cpp b/src/config.cpp
+index 887693b..3fc43b8 100644
+--- a/src/config.cpp
++++ b/src/config.cpp
+@@ -824,6 +824,17 @@ namespace config {
+     ENCRYPTION_MODE_OPPORTUNISTIC,  // wan_encryption_mode
+     0,  // packetsize
+     true,  // dscp_tagging
++
++    "fixed",  // bitrate_mode
++    100,  // abr_rtt_threshold_ms
++    2000,  // abr_hysteresis_ms
++    20,  // abr_margin_ms
++    1000,  // abr_stable_time_ms
++    0.7,  // abr_beta
++    15000,  // abr_cubic_recovery_ms
++    true,  // abr_fast_convergence
++    1000,  // abr_min_kbps
++    0,  // abr_max_kbps
+   };
+ 
+   /**
+@@ -1873,6 +1884,21 @@ namespace config {
+ 
+     int_between_f(vars, "fec_percentage", stream.fec_percentage, {0, 100});
+ 
++    string_f(vars, "bitrate_mode", stream.bitrate_mode);
++    if (stream.bitrate_mode != "fixed" && stream.bitrate_mode != "adaptive") {
++      BOOST_LOG(warning) << "Unknown bitrate_mode ["sv << stream.bitrate_mode << "], using fixed"sv;
++      stream.bitrate_mode = "fixed";
++    }
++    int_between_f(vars, "abr_rtt_threshold_ms", stream.abr_rtt_threshold_ms, {1, 10000});
++    int_between_f(vars, "abr_hysteresis_ms", stream.abr_hysteresis_ms, {0, 60000});
++    int_between_f(vars, "abr_margin_ms", stream.abr_margin_ms, {0, 10000});
++    int_between_f(vars, "abr_stable_time_ms", stream.abr_stable_time_ms, {0, 60000});
++    double_between_f(vars, "abr_beta", stream.abr_beta, {0.1, 0.95});
++    int_between_f(vars, "abr_cubic_recovery_ms", stream.abr_cubic_recovery_ms, {1000, 120000});
++    bool_f(vars, "abr_fast_convergence", stream.abr_fast_convergence);
++    int_between_f(vars, "abr_min_kbps", stream.abr_min_kbps, {1, std::numeric_limits<int>::max()});
++    int_between_f(vars, "abr_max_kbps", stream.abr_max_kbps, {0, std::numeric_limits<int>::max()});
++
+     map_int_int_f(vars, "keybindings"s, input.keybindings);
+ 
+     // This config option will only be used by the UI
+diff --git a/src/config.h b/src/config.h
+index 09d2a60..27ec5a5 100644
+--- a/src/config.h
++++ b/src/config.h
+@@ -279,6 +279,18 @@ namespace config {
+     int packetsize;  ///< Maximum payload size for network packets.
+ 
+     bool dscp_tagging;  ///< Allow DSCP tagging of audio and video traffic when requested by the client.
++
++    // Adaptive bitrate (MACCA). Read at session start.
++    std::string bitrate_mode;  ///< `fixed` keeps the negotiated bitrate; `adaptive` adjusts it from the client RTT.
++    int abr_rtt_threshold_ms;  ///< RTT above this value is treated as congestion.
++    int abr_hysteresis_ms;  ///< Continuous congested time before a decrease.
++    int abr_margin_ms;  ///< The RTT must be below the threshold minus this margin to count as clear.
++    int abr_stable_time_ms;  ///< Continuous clear time before each increase.
++    double abr_beta;  ///< Multiplicative decrease factor.
++    int abr_cubic_recovery_ms;  ///< Time the cubic recovery takes to return to the rate held before the last decrease.
++    bool abr_fast_convergence;  ///< Lower the recovery target when a decrease happens before recovery completes.
++    int abr_min_kbps;  ///< Bitrate floor, in kbps.
++    int abr_max_kbps;  ///< Bitrate ceiling, in kbps; 0 uses the negotiated bitrate.
+   };
+ 
+   /**
+diff --git a/src/globals.h b/src/globals.h
+index 23d049b..87debde 100644
+--- a/src/globals.h
++++ b/src/globals.h
+@@ -62,6 +62,7 @@ namespace mail {
+   MAIL(invalidate_ref_frames);  ///< Invalidate ref frames.
+   MAIL(gamepad_feedback);  ///< Gamepad feedback.
+   MAIL(hdr);  ///< HDR.
++  MAIL(bitrate_change);  ///< New target encoder bitrate, in kbps.
+ #undef MAIL
+ 
+ }  // namespace mail
+diff --git a/src/platform/common.h b/src/platform/common.h
+index 0cdb99c..76014a2 100644
+--- a/src/platform/common.h
++++ b/src/platform/common.h
+@@ -769,6 +769,14 @@ namespace platf {
+      * @return False when this or an earlier frame failed to encode.
+      */
+     virtual bool encode_frame(uint64_t frame_index, bool force_idr, vt_frame_sink_t sink) = 0;
++
++    /**
++     * @brief Change the encoder's target bitrate during the session.
++     *
++     * @param bitrate_kbps New target bitrate, in kbps.
++     * @return True when the encoder accepted the change.
++     */
++    virtual bool set_bitrate(int bitrate_kbps) = 0;
+   };
+ 
+   /**
+diff --git a/src/platform/macos/vt_encoder.mm b/src/platform/macos/vt_encoder.mm
+index a9f96b3..13cbc59 100644
+--- a/src/platform/macos/vt_encoder.mm
++++ b/src/platform/macos/vt_encoder.mm
+@@ -495,6 +495,10 @@ namespace {
+         BOOST_LOG(info) << "VideoToolbox low-latency rate control is unavailable; using standard rate control"sv;
+       }
+       BOOST_LOG(info) << "VideoToolbox session uses "sv << (low_latency ? "low-latency"sv : "standard"sv) << " rate control"sv;
++      low_latency_rate_control = low_latency;
++      codec_type = codec;
++      arm64_session = arm64;
++      framerate = config.framerate;
+ 
+       set_property(kVTCompressionPropertyKey_RealTime, config::video.vt.vt_realtime ? kCFBooleanTrue : kCFBooleanFalse, "RealTime"sv);
+       set_property(kVTCompressionPropertyKey_AllowFrameReordering, kCFBooleanFalse, "AllowFrameReordering"sv);
+@@ -551,6 +555,27 @@ namespace {
+       return true;
+     }
+ 
++    /**
++     * @brief Change the target bitrate of the running session.
++     *
++     * @param bitrate_kbps New target bitrate, in kbps.
++     * @return True when VideoToolbox accepted the new bitrate.
++     */
++    bool set_bitrate(int bitrate_kbps) {
++      if (!session || bitrate_kbps <= 0) {
++        return false;
++      }
++      const auto rate = platf::vt::rate_control(codec_type, arm64_session, low_latency_rate_control, width, height, framerate, bitrate_kbps);
++      const bool ok = set_int64_property(kVTCompressionPropertyKey_AverageBitRate, rate.average_bit_rate, "AverageBitRate"sv);
++      if (ok && rate.data_rate_limit > 0) {
++        set_data_rate_limit(rate.data_rate_limit);
++      }
++      if (ok) {
++        BOOST_LOG(info) << "Encoder bitrate changed to "sv << bitrate_kbps << " kbps"sv;
++      }
++      return ok;
++    }
++
+     /**
+      * @brief Submit one frame for encoding.
+      *
+@@ -763,6 +788,10 @@ namespace {
+     }
+ 
+     VTCompressionSessionRef session = nullptr;
++    CMVideoCodecType codec_type = kCMVideoCodecType_H264;  ///< Codec type of the running session, for rate-control recomputation.
++    bool arm64_session = false;  ///< Whether the session uses the Apple silicon rate-control shape.
++    bool low_latency_rate_control = false;  ///< Whether the session uses low-latency rate control.
++    int framerate = 60;  ///< Negotiated stream frame rate.
+     int width = 0;
+     int height = 0;
+     int timescale = 60;  ///< Session frames per second; frame indices are stamped on this timeline.
+@@ -871,6 +900,10 @@ namespace {
+       return session->encode(sample_buffer, pixel_buffer, converted_pixel_buffer, frame_index, force_idr, std::move(sink));
+     }
+ 
++    bool set_bitrate(int bitrate_kbps) override {
++      return session && session->set_bitrate(bitrate_kbps);
++    }
++
+   private:
+     /**
+      * @brief Release the current reference to any converted pixel buffer.
+diff --git a/src/stream.cpp b/src/stream.cpp
+index 8c44411..6255a54 100644
+--- a/src/stream.cpp
++++ b/src/stream.cpp
+@@ -30,6 +30,7 @@
+ #include "compat/moonlight.h"
+ 
+ // local includes
++#include "bitrate_controller.h"
+ #include "config.h"
+ #include "display_device.h"
+ #include "globals.h"
+@@ -612,6 +613,9 @@ namespace stream {
+ 
+       safe::mail_raw_t::event_t<bool> idr_events;  ///< Event requesting an instantaneous decoder refresh frame.
+       safe::mail_raw_t::event_t<std::pair<int64_t, int64_t>> invalidate_ref_frames_events;  ///< Event carrying the reference-frame range to invalidate.
++      safe::mail_raw_t::event_t<int> bitrate_change_events;  ///< Event carrying a new target encoder bitrate, in kbps.
++
++      std::unique_ptr<bitrate::bitrate_controller_t> bitrate_controller;  ///< Adaptive bitrate controller; null when `bitrate_mode` is fixed.
+ 
+       std::unique_ptr<platf::deinit_t> qos;  ///< Lifetime guard for video-socket QoS configuration.
+     } video;  ///< Video worker thread state for the active stream.
+@@ -645,6 +649,7 @@ namespace stream {
+       std::string expected_peer_address;  ///< Expected address for legacy clients without `ML_FF_SESSION_ID_V1`.
+ 
+       net::peer_t peer;  ///< Connected ENet peer for the control channel.
++      std::atomic<std::uint32_t> rtt_ms;  ///< Latest ENet round-trip time to the client, published by the control thread; 0 until measured.
+       std::uint32_t seq;  ///< Sequence number for the next encrypted control message.
+ 
+       platf::feedback_queue_t feedback_queue;  ///< Queue of controller feedback awaiting control-channel delivery.
+@@ -2312,6 +2317,8 @@ namespace stream {
+           if (!session->control.peer) {
+             has_session_awaiting_peer = true;
+           } else {
++            session->control.rtt_ms.store(session->control.peer->roundTripTime, std::memory_order_relaxed);
++
+             auto &feedback_queue = session->control.feedback_queue;
+             while (feedback_queue->peek()) {
+               auto feedback_msg = feedback_queue->pop();
+@@ -2584,6 +2591,32 @@ namespace stream {
+   }
+ #endif
+ 
++  /**
++   * @brief Feed the session's adaptive bitrate controller one RTT sample and forward any new target to the encoder.
++   *
++   * Called after each sent frame. Does nothing in fixed bitrate mode or before the first RTT measurement.
++   *
++   * @param session Session whose frame was just sent.
++   */
++  void update_adaptive_bitrate(session_t &session) {
++    if (!session.video.bitrate_controller) {
++      return;
++    }
++
++    const auto rtt_ms = session.control.rtt_ms.load(std::memory_order_relaxed);
++    if (rtt_ms == 0) {
++      return;
++    }
++
++    const auto new_target = session.video.bitrate_controller->on_sample(std::chrono::steady_clock::now(), rtt_ms);
++    if (!new_target.has_value()) {
++      return;
++    }
++
++    BOOST_LOG(debug) << "Adaptive bitrate: target "sv << *new_target << " kbps (RTT "sv << rtt_ms << " ms)"sv;
++    session.video.bitrate_change_events->raise(*new_target);
++  }
++
+   /**
+    * @brief Run the broadcast video sender thread.
+    *
+@@ -2895,6 +2928,8 @@ namespace stream {
+         });
+ 
+         session->video.lowseq = lowseq;
++
++        update_adaptive_bitrate(*session);
+       } catch (const std::exception &e) {
+         BOOST_LOG(error) << "Broadcast video failed "sv << e.what();
+         std::this_thread::sleep_for(100ms);
+@@ -3327,6 +3362,37 @@ namespace stream {
+     audio::capture(session->mail, session->config.audio, session);
+   }
+ 
++  /**
++   * @brief Create the adaptive bitrate controller for a session.
++   *
++   * @param negotiated_kbps Bitrate requested by the client, in kbps.
++   * @return Controller configured from `config::stream`, or null when `bitrate_mode` is `fixed`.
++   */
++  std::unique_ptr<bitrate::bitrate_controller_t> make_bitrate_controller(int negotiated_kbps) {
++    if (config::stream.bitrate_mode != "adaptive") {
++      return nullptr;
++    }
++
++    bitrate::params_t params;
++    params.rtt_threshold_ms = config::stream.abr_rtt_threshold_ms;
++    params.hysteresis_ms = config::stream.abr_hysteresis_ms;
++    params.margin_ms = config::stream.abr_margin_ms;
++    params.stable_time_ms = config::stream.abr_stable_time_ms;
++    params.beta = config::stream.abr_beta;
++    params.cubic_recovery_ms = config::stream.abr_cubic_recovery_ms;
++    params.fast_convergence = config::stream.abr_fast_convergence;
++    params.min_kbps = config::stream.abr_min_kbps;
++    params.max_kbps = config::stream.abr_max_kbps;
++
++    // Start from the bitrate the encoder actually uses
++    const int initial_kbps = config::video.max_bitrate > 0 ? std::min(negotiated_kbps, config::video.max_bitrate) : negotiated_kbps;
++    auto controller = std::make_unique<bitrate::bitrate_controller_t>(initial_kbps, params);
++    BOOST_LOG(info) << "Adaptive bitrate enabled: "sv << controller->current_target_kbps() << " kbps max, beta "sv << params.beta
++                    << ", K "sv << params.cubic_recovery_ms << " ms, fast convergence "sv << (params.fast_convergence ? "on"sv : "off"sv)
++                    << ", RTT threshold "sv << params.rtt_threshold_ms << " ms"sv;
++    return controller;
++  }
++
+   namespace session {
+     std::atomic_uint running_sessions;  ///< Running sessions.
+ 
+@@ -3500,6 +3566,7 @@ namespace stream {
+       session->config = config;
+ 
+       session->control.connect_data = launch_session.control_connect_data;
++      session->control.rtt_ms = 0;
+       session->control.feedback_queue = mail->queue<platf::gamepad_feedback_msg_t>(mail::gamepad_feedback);
+       session->control.hdr_queue = mail->event<video::hdr_info_t>(mail::hdr);
+       session->control.legacy_input_enc_iv = launch_session.iv;
+@@ -3510,6 +3577,8 @@ namespace stream {
+ 
+       session->video.idr_events = mail->event<bool>(mail::idr);
+       session->video.invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);
++      session->video.bitrate_change_events = mail->event<int>(mail::bitrate_change);
++      session->video.bitrate_controller = make_bitrate_controller(config.monitor.bitrate);
+       session->video.lowseq = 0;
+       session->video.ping_payload = launch_session.av_ping_payload;
+       if (config.encryptionFlagsEnabled & SS_ENC_VIDEO) {
+diff --git a/src/video.cpp b/src/video.cpp
+index 7daa6f2..f4e312e 100644
+--- a/src/video.cpp
++++ b/src/video.cpp
+@@ -431,6 +431,20 @@ namespace video {
+     FIXED_GOP_SIZE = 1 << 12,  ///< Use fixed small GOP size (encoder doesn't support on-demand IDR frames)
+   };
+ 
++  /**
++   * @brief Inputs needed to configure and open an FFmpeg codec context for an encode session.
++   */
++  struct avcodec_ctx_inputs_t {
++    const encoder_t *encoder = nullptr;  ///< Encoder selected for the session.
++    const encoder_platform_formats_avcodec *platform_formats = nullptr;  ///< Platform formats of the encoder.
++    const AVCodec *codec = nullptr;  ///< FFmpeg codec to open.
++    config_t config {};  ///< Stream configuration negotiated for the session.
++    AVPixelFormat sw_fmt = AV_PIX_FMT_NONE;  ///< Software pixel format of the session.
++    bool hardware = false;  ///< Whether the encoder is hardware-backed.
++  };
++
++  avcodec_ctx_t build_avcodec_ctx(const avcodec_ctx_inputs_t &inputs, int bitrate_kbps, platf::avcodec_encode_device_t &encode_device, AVBufferRef *reuse_hw_frames_ctx);
++
+   /**
+    * @brief FFmpeg AVCodec encode session and parameter-set rewriting state.
+    */
+@@ -487,6 +501,10 @@ namespace video {
+ 
+       inject = other.inject;
+ 
++      reconfigure_inputs = std::move(other.reconfigure_inputs);
++      pending_bitrate_kbps = other.pending_bitrate_kbps;
++      other.pending_bitrate_kbps.reset();
++
+       return *this;
+     }
+ 
+@@ -536,6 +554,55 @@ namespace video {
+       request_idr_frame();
+     }
+ 
++    /**
++     * @brief Queue a new target bitrate, applied before the next frame is encoded.
++     *
++     * @param bitrate_kbps New target bitrate, in kbps.
++     * @return True when the change can be applied.
++     */
++    bool set_bitrate(int bitrate_kbps) override {
++      if (!reconfigure_inputs.encoder || !device) {
++        return false;
++      }
++      pending_bitrate_kbps = bitrate_kbps;
++      return true;
++    }
++
++    /**
++     * @brief Rebuild the codec context at the pending target bitrate, if any.
++     *
++     * FFmpeg encoders do not reliably honor a bitrate change on an open context, so a new
++     * context is opened that reuses the hardware frame pool, and the next frame is forced to IDR.
++     * On failure the current context is kept.
++     */
++    void apply_pending_bitrate() {
++      if (!pending_bitrate_kbps.has_value()) {
++        return;
++      }
++      const int target_kbps = config::video.max_bitrate > 0 ? std::min(*pending_bitrate_kbps, config::video.max_bitrate) : *pending_bitrate_kbps;
++      pending_bitrate_kbps.reset();
++
++      if (!reconfigure_inputs.encoder || !device || !avcodec_ctx || target_kbps <= 0) {
++        return;
++      }
++
++      auto new_ctx = build_avcodec_ctx(reconfigure_inputs, target_kbps, *device, avcodec_ctx->hw_frames_ctx);
++      if (!new_ctx) {
++        BOOST_LOG(warning) << "Could not change the bitrate to "sv << target_kbps << " kbps; keeping the current encoder"sv;
++        return;
++      }
++
++      // Drain the old context before replacing it
++      if (avcodec_send_frame(avcodec_ctx.get(), nullptr) == 0) {
++        packet_raw_avcodec pkt;
++        while (avcodec_receive_packet(avcodec_ctx.get(), pkt.av_packet) == 0);
++      }
++
++      avcodec_ctx = std::move(new_ctx);
++      request_idr_frame();
++      BOOST_LOG(info) << "Encoder bitrate changed to "sv << target_kbps << " kbps"sv;
++    }
++
+     avcodec_ctx_t avcodec_ctx;  ///< FFmpeg codec context owned by the encode session.
+     std::unique_ptr<platf::avcodec_encode_device_t> device;  ///< Platform device used by the FFmpeg hardware encoder.
+ 
+@@ -548,6 +615,9 @@ namespace video {
+     int inject;  ///< Number of upcoming IDR frames that should receive rewritten parameter sets.
+ 
+     frame_timestamp_queue_t frame_timestamps;  ///< Capture timestamps of in-flight frames keyed by pts, awaiting their encoded packets.
++
++    avcodec_ctx_inputs_t reconfigure_inputs;  ///< Inputs used to rebuild the codec context on a bitrate change.
++    std::optional<int> pending_bitrate_kbps;  ///< Target bitrate waiting to be applied before the next frame.
+   };
+ 
+   /**
+@@ -607,6 +677,16 @@ namespace video {
+       }
+     }
+ 
++    /**
++     * @brief Runtime bitrate changes are not supported by the native NVENC path yet.
++     *
++     * @param bitrate_kbps New target bitrate, in kbps.
++     * @return Always false.
++     */
++    bool set_bitrate(int bitrate_kbps) override {
++      return false;
++    }
++
+     /**
+      * @brief Submit the next frame to NVENC and return the encoded payload.
+      *
+@@ -680,6 +760,20 @@ namespace video {
+       force_idr = true;
+     }
+ 
++    /**
++     * @brief Change the target bitrate of the compression session in place.
++     *
++     * @param bitrate_kbps New target bitrate, in kbps.
++     * @return True when VideoToolbox accepted the change.
++     */
++    bool set_bitrate(int bitrate_kbps) override {
++      if (!device) {
++        return false;
++      }
++      const int target_kbps = config::video.max_bitrate > 0 ? std::min(bitrate_kbps, config::video.max_bitrate) : bitrate_kbps;
++      return device->set_bitrate(target_kbps);
++    }
++
+     /**
+      * @brief Submit the next frame to VideoToolbox.
+      *
+@@ -712,11 +806,13 @@ namespace video {
+     safe::mail_raw_t::event_t<bool> idr_events;  ///< Event raised when an IDR frame is requested.
+     safe::mail_raw_t::event_t<hdr_info_t> hdr_events;  ///< Event carrying updated HDR metadata.
+     safe::mail_raw_t::event_t<input::touch_port_t> touch_port_events;  ///< Event carrying updated touch viewport metadata.
++    safe::mail_raw_t::event_t<int> bitrate_change_events;  ///< Event carrying a new target encoder bitrate, in kbps.
+ 
+     config_t config;  ///< Stream or encoder configuration captured for the worker.
+     const encoder_t *encoder_p;  ///< Encoder selected for this stream's video format.
+     int frame_nr;  ///< Next capture-frame number assigned to encoded packets.
+     stream::session_t *channel_data;  ///< Stream session forwarded to packet senders.
++    std::optional<int> bitrate_kbps;  ///< Last adaptive bitrate accepted by the encoder, kept across reinitializations.
+   };
+ 
+   /**
+@@ -2083,6 +2179,8 @@ namespace video {
+    * @return 0 when packets are queued; nonzero when encoding or packetization fails.
+    */
+   int encode_avcodec(int64_t frame_nr, avcodec_encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, stream::session_t *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp) {
++    session.apply_pending_bitrate();
++
+     auto &frame = session.device->frame;
+     frame->pts = frame_nr;
+ 
+@@ -2238,6 +2336,385 @@ namespace video {
+     return -1;
+   }
+ 
++  /**
++   * @brief Select the codec profile for the negotiated stream.
++   *
++   * @param video_format Codec of the encoder in use.
++   * @param config Stream configuration negotiated for the session.
++   * @return FFmpeg profile, or `AV_PROFILE_UNKNOWN` to let the encoder choose.
++   */
++  int select_avcodec_profile(const encoder_t::codec_t &video_format, const config_t &config) {
++    switch (config.videoFormat) {
++      case format_h264:
++        // 10-bit h264 encoding is not supported by our streaming protocol
++        assert(!config.dynamicRange);
++        return select_h264_profile(video_format.name, config, config::video.amd.amd_coder);
++
++      case format_hevc:
++        if (config.chromaSamplingType == 1) {
++          // HEVC uses the same RExt profile for both 8 and 10 bit YUV 4:4:4 encoding
++          return AV_PROFILE_HEVC_REXT;
++        }
++        return config.dynamicRange ? AV_PROFILE_HEVC_MAIN_10 : AV_PROFILE_HEVC_MAIN;
++
++      case format_av1:
++        // AV1 supports both 8 and 10 bit encoding with the same Main profile
++        // but YUV 4:4:4 sampling requires High profile
++        return (config.chromaSamplingType == 1) ? AV_PROFILE_AV1_HIGH : AV_PROFILE_AV1_MAIN;
++
++      case format_mpeg2:
++        return AV_PROFILE_MPEG2_MAIN;
++
++      default:
++        return AV_PROFILE_UNKNOWN;
++    }
++  }
++
++  /**
++   * @brief Set the GOP structure of a codec context.
++   *
++   * @param ctx Codec context to configure.
++   * @param encoder Encoder selected for the session.
++   * @param config Stream configuration negotiated for the session.
++   */
++  void set_avcodec_gop(AVCodecContext *ctx, const encoder_t &encoder, const config_t &config) {
++    if (is_legacy_video_format(config.videoFormat)) {
++      // FFmpeg's legacy encoders reject the infinite GOP value used by modern codecs.
++      ctx->gop_size = 600;
++      ctx->keyint_min = 1;
++    } else if (encoder.flags & FIXED_GOP_SIZE) {
++      // Fixed GOP for encoders that don't support on-demand IDR (e.g. Media Foundation).
++      ctx->gop_size = 120;  // ~2 seconds at 60 FPS - larger to reduce oversized IDR frame frequency
++      ctx->keyint_min = 120;
++    } else {
++      // Use an infinite GOP length since I-frames are generated on demand.
++      ctx->gop_size = encoder.flags & LIMITED_GOP_SIZE ?
++                        std::numeric_limits<std::int16_t>::max() :
++                        std::numeric_limits<int>::max();
++      ctx->keyint_min = std::numeric_limits<int>::max();
++    }
++  }
++
++  /**
++   * @brief Create the hardware device context the encoder's frames are allocated from.
++   *
++   * @param platform_formats Platform formats of the encoder.
++   * @param encode_device Encode device of the session.
++   * @return Hardware device context, or an empty buffer on failure.
++   */
++  avcodec_buffer_t make_avcodec_hw_device(const encoder_platform_formats_avcodec &platform_formats, platf::avcodec_encode_device_t &encode_device) {
++    // Create the base hwdevice context
++    auto buf_or_error = platform_formats.init_avcodec_hardware_input_buffer(&encode_device);
++    if (buf_or_error.has_right()) {
++      return {};
++    }
++    avcodec_buffer_t encoding_stream_context = std::move(buf_or_error.left());
++
++    // If this encoder requires derivation from the base, derive the desired type
++    if (platform_formats.avcodec_derived_dev_type == AV_HWDEVICE_TYPE_NONE) {
++      return encoding_stream_context;
++    }
++
++    // Allow the hwdevice to prepare for this type of context to be derived
++    if (encode_device.prepare_to_derive_context(platform_formats.avcodec_derived_dev_type)) {
++      return {};
++    }
++
++    avcodec_buffer_t derived_context;
++    if (auto err = av_hwdevice_ctx_create_derived(&derived_context, platform_formats.avcodec_derived_dev_type, encoding_stream_context.get(), 0)) {
++      std::array<char, AV_ERROR_MAX_STRING_SIZE> err_str {0};
++      BOOST_LOG(error) << "Failed to derive device context: "sv << av_make_error_string(err_str.data(), AV_ERROR_MAX_STRING_SIZE, err);
++      return {};
++    }
++    return derived_context;
++  }
++
++  /**
++   * @brief Attach a hardware frame pool to a codec context.
++   *
++   * @param ctx Codec context to configure; its size and pixel format must already be set.
++   * @param inputs Encoder inputs of the session.
++   * @param encode_device Encode device of the session.
++   * @param reuse_hw_frames_ctx Hardware frame pool to reuse, or null to create a new one.
++   * @return True on success.
++   */
++  bool attach_avcodec_hw_frames(AVCodecContext *ctx, const avcodec_ctx_inputs_t &inputs, platf::avcodec_encode_device_t &encode_device, AVBufferRef *reuse_hw_frames_ctx) {
++    if (reuse_hw_frames_ctx) {
++      // Bitrate change: reuse the session's hardware frame pool so its frames stay valid
++      ctx->hw_frames_ctx = av_buffer_ref(reuse_hw_frames_ctx);
++      return true;
++    }
++
++    auto encoding_stream_context = make_avcodec_hw_device(*inputs.platform_formats, encode_device);
++    if (!encoding_stream_context) {
++      return false;
++    }
++
++    // Initialize avcodec hardware frames
++    avcodec_buffer_t frame_ref {av_hwframe_ctx_alloc(encoding_stream_context.get())};
++
++    auto frame_ctx = (AVHWFramesContext *) frame_ref->data;
++    frame_ctx->format = ctx->pix_fmt;
++    frame_ctx->sw_format = inputs.sw_fmt;
++    frame_ctx->height = ctx->height;
++    frame_ctx->width = ctx->width;
++    frame_ctx->initial_pool_size = 0;
++
++    // Allow the hwdevice to modify hwframe context parameters
++    encode_device.init_hwframes(frame_ctx);
++
++    if (auto err = av_hwframe_ctx_init(frame_ref.get()); err < 0) {
++      return false;
++    }
++
++    ctx->hw_frames_ctx = av_buffer_ref(frame_ref.get());
++    return true;
++  }
++
++  /**
++   * @brief Build the encoder options dictionary for a codec.
++   *
++   * @param video_format Codec of the encoder in use.
++   * @param config Stream configuration negotiated for the session.
++   * @param fallback Whether to add the codec's fallback options.
++   * @return Options dictionary, owned by the caller.
++   */
++  AVDictionary *make_avcodec_options(const encoder_t::codec_t &video_format, const config_t &config, bool fallback) {
++    AVDictionary *options {nullptr};
++    auto handle_option = [&options, &config](const encoder_t::option_t &option) {
++      std::visit(
++        util::overloaded {
++          [&options, &option](int v) {
++            av_dict_set_int(&options, option.name.c_str(), v, 0);
++          },
++          [&options, &option](int *v) {
++            av_dict_set_int(&options, option.name.c_str(), *v, 0);
++          },
++          [&options, &option](std::optional<int> *v) {
++            if (v->has_value()) {
++              av_dict_set_int(&options, option.name.c_str(), **v, 0);
++            }
++          },
++          [&options, &option](const std::function<int()> &v) {
++            av_dict_set_int(&options, option.name.c_str(), v(), 0);
++          },
++          [&options, &option](const std::string &v) {
++            av_dict_set(&options, option.name.c_str(), v.c_str(), 0);
++          },
++          [&options, &option](std::string *v) {
++            if (!v->empty()) {
++              av_dict_set(&options, option.name.c_str(), v->c_str(), 0);
++            }
++          },
++          [&options, &option, &config](const std::function<const std::string(const config_t &cfg)> &v) {
++            av_dict_set(&options, option.name.c_str(), v(config).c_str(), 0);
++          }
++        },
++        option.value
++      );
++    };
++
++    // Apply common options, then format-specific overrides
++    for (auto &option : video_format.common_options) {
++      handle_option(option);
++    }
++    for (auto &option : (config.dynamicRange ? video_format.hdr_options : video_format.sdr_options)) {
++      handle_option(option);
++    }
++    if (config.chromaSamplingType == 1) {
++      for (auto &option : (config.dynamicRange ? video_format.hdr444_options : video_format.sdr444_options)) {
++        handle_option(option);
++      }
++    }
++    if (fallback) {
++      for (auto &option : video_format.fallback_options) {
++        handle_option(option);
++      }
++    }
++    return options;
++  }
++
++  /**
++   * @brief Set the bitrate and rate-control buffer of a codec context.
++   *
++   * @param ctx Codec context to configure; its slice count must already be set.
++   * @param inputs Encoder inputs of the session.
++   * @param bitrate_kbps Target bitrate, in kbps.
++   */
++  void set_avcodec_rate_control(AVCodecContext *ctx, const avcodec_ctx_inputs_t &inputs, int bitrate_kbps) {
++    const auto &encoder = *inputs.encoder;
++    const auto &config = inputs.config;
++
++    auto bitrate = bitrate_kbps * 1000;
++    BOOST_LOG(info) << "Streaming bitrate is " << bitrate;
++    ctx->rc_max_rate = bitrate;
++    ctx->bit_rate = bitrate;
++
++    if (encoder.flags & CBR_WITH_VBR) {
++      // Ensure rc_max_bitrate != bit_rate to force VBR mode
++      ctx->bit_rate--;
++    } else {
++      ctx->rc_min_rate = bitrate;
++    }
++
++    if (encoder.flags & NO_RC_BUF_LIMIT) {
++      return;
++    }
++
++    if (is_legacy_video_format(config.videoFormat)) {
++      ctx->rc_buffer_size = bitrate;
++    } else if (!inputs.hardware && (ctx->slices > 1 || config.videoFormat == format_hevc)) {
++      // Use a larger rc_buffer_size for software encoding when slices are enabled,
++      // because libx264 can severely degrade quality if the buffer is too small.
++      // libx265 encounters this issue more frequently, so always scale the
++      // buffer by 1.5x for software HEVC encoding.
++      ctx->rc_buffer_size = bitrate / ((config.framerate * 10) / 15);
++    } else {
++      ctx->rc_buffer_size = bitrate / config.framerate;
++
++#ifndef __APPLE__
++      if (encoder.name == "nvenc" && config::video.nv_legacy.vbv_percentage_increase > 0) {
++        ctx->rc_buffer_size += ctx->rc_buffer_size * config::video.nv_legacy.vbv_percentage_increase / 100;
++      }
++#endif
++    }
++  }
++
++  /**
++   * @brief Set every codec context field except the options dictionary.
++   *
++   * @param ctx Freshly allocated codec context.
++   * @param inputs Encoder inputs of the session.
++   * @param bitrate_kbps Target bitrate, in kbps.
++   * @param encode_device Encode device of the session.
++   * @param reuse_hw_frames_ctx Hardware frame pool to reuse, or null to create a new one.
++   * @return True on success.
++   */
++  bool configure_avcodec_ctx(AVCodecContext *ctx, const avcodec_ctx_inputs_t &inputs, int bitrate_kbps, platf::avcodec_encode_device_t &encode_device, AVBufferRef *reuse_hw_frames_ctx) {
++    const auto &encoder = *inputs.encoder;
++    const auto &config = inputs.config;
++    const auto &video_format = encoder.codec_from_config(config);
++
++    ctx->width = config.width;
++    ctx->height = config.height;
++    const AVRational fps = video::framerate_to_rational(config);
++    ctx->framerate = fps;
++    ctx->time_base = AVRational {fps.den, fps.num};
++
++    if (const auto profile = select_avcodec_profile(video_format, config); profile != AV_PROFILE_UNKNOWN) {
++      ctx->profile = profile;
++    }
++
++    // B-frames delay decoder output, so never use them
++    ctx->max_b_frames = 0;
++
++    set_avcodec_gop(ctx, encoder, config);
++
++    // Some client decoders have limits on the number of reference frames
++    if (config.numRefFrames && video_format[encoder_t::REF_FRAMES_RESTRICT]) {
++      ctx->refs = config.numRefFrames;
++    } else if (config.numRefFrames) {
++      BOOST_LOG(warning) << "Client requested reference frame limit, but encoder doesn't support it!"sv;
++    }
++
++    // We forcefully reset the flags to avoid clash on reuse of AVCodecContext
++    ctx->flags = 0;
++    ctx->flags |= AV_CODEC_FLAG_CLOSED_GOP | AV_CODEC_FLAG_LOW_DELAY;
++
++    ctx->flags2 |= AV_CODEC_FLAG2_FAST;
++
++    auto avcodec_colorspace = avcodec_colorspace_from_sunshine_colorspace(encode_device.colorspace);
++
++    ctx->color_range = avcodec_colorspace.range;
++    ctx->color_primaries = avcodec_colorspace.primaries;
++    ctx->color_trc = avcodec_colorspace.transfer_function;
++    ctx->colorspace = avcodec_colorspace.matrix;
++
++    // Used by cbs::make_sps_hevc
++    ctx->sw_pix_fmt = inputs.sw_fmt;
++
++    if (inputs.hardware) {
++      ctx->pix_fmt = inputs.platform_formats->avcodec_dev_pix_fmt;
++      if (!attach_avcodec_hw_frames(ctx, inputs, encode_device, reuse_hw_frames_ctx)) {
++        return false;
++      }
++      ctx->slices = config.slicesPerFrame;
++    } else /* software */ {
++      ctx->pix_fmt = inputs.sw_fmt;
++
++      // Clients will request for the fewest slices per frame to get the
++      // most efficient encode, but we may want to provide more slices than
++      // requested to ensure we have enough parallelism for good performance.
++      ctx->slices = std::max(config.slicesPerFrame, config::video.min_threads);
++    }
++
++    if (encoder.flags & SINGLE_SLICE_ONLY) {
++      ctx->slices = 1;
++    }
++
++    ctx->thread_type = FF_THREAD_SLICE;
++    ctx->thread_count = ctx->slices;
++
++    set_avcodec_rate_control(ctx, inputs, bitrate_kbps);
++
++    if ((encoder.flags & RELAXED_COMPLIANCE) || config.videoFormat == format_h263p) {
++      ctx->strict_std_compliance = FF_COMPLIANCE_UNOFFICIAL;
++    }
++    return true;
++  }
++
++  /**
++   * @brief Allocate, configure and open an FFmpeg codec context for an encode session.
++   *
++   * @param inputs Encoder inputs of the session.
++   * @param bitrate_kbps Target bitrate, in kbps.
++   * @param encode_device Encode device of the session.
++   * @param reuse_hw_frames_ctx Hardware frame pool to reuse, or null to create a new one.
++   * @return Opened codec context, or an empty context on failure.
++   */
++  avcodec_ctx_t build_avcodec_ctx(const avcodec_ctx_inputs_t &inputs, int bitrate_kbps, platf::avcodec_encode_device_t &encode_device, AVBufferRef *reuse_hw_frames_ctx) {
++    const auto &video_format = inputs.encoder->codec_from_config(inputs.config);
++
++    // Allow up to 1 retry to apply the set of fallback options.
++    //
++    // Note: If we later end up needing multiple sets of
++    // fallback options, we may need to allow more retries
++    // to try applying each set.
++    for (int retries = 0; retries < 2; retries++) {
++      avcodec_ctx_t ctx {avcodec_alloc_context3(inputs.codec)};
++      if (!configure_avcodec_ctx(ctx.get(), inputs, bitrate_kbps, encode_device, reuse_hw_frames_ctx)) {
++        return {};
++      }
++
++      AVDictionary *options = make_avcodec_options(video_format, inputs.config, retries > 0);
++
++      // Allow the encoding device a final opportunity to set/unset or override any options
++      encode_device.init_codec_options(ctx.get(), &options);
++
++      auto status = avcodec_open2(ctx.get(), inputs.codec, &options);
++      av_dict_free(&options);
++      if (!status) {
++        // Successfully opened the codec
++        return ctx;
++      }
++
++      std::array<char, AV_ERROR_MAX_STRING_SIZE> err_str {0};
++      if (video_format.fallback_options.empty() || retries > 0) {
++        BOOST_LOG(error)
++          << "Could not open codec ["sv
++          << video_format.name << "]: "sv
++          << av_make_error_string(err_str.data(), AV_ERROR_MAX_STRING_SIZE, status);
++        return {};
++      }
++
++      BOOST_LOG(info)
++        << "Retrying with fallback configuration options for ["sv << video_format.name << "] after error: "sv
++        << av_make_error_string(err_str.data(), AV_ERROR_MAX_STRING_SIZE, status);
++    }
++
++    return {};
++  }
++
+   /**
+    * @brief Create an AVCodec encode session.
+    *
+@@ -2311,279 +2788,18 @@ namespace video {
+       sw_fmt = AV_PIX_FMT_YUV420P;
+     }
+ 
+-    // Allow up to 1 retry to apply the set of fallback options.
+-    //
+-    // Note: If we later end up needing multiple sets of
+-    // fallback options, we may need to allow more retries
+-    // to try applying each set.
+-    avcodec_ctx_t ctx;
+-    for (int retries = 0; retries < 2; retries++) {
+-      ctx.reset(avcodec_alloc_context3(codec));
+-      ctx->width = config.width;
+-      ctx->height = config.height;
+-      const AVRational fps = video::framerate_to_rational(config);
+-      ctx->framerate = fps;
+-      ctx->time_base = AVRational {fps.den, fps.num};
+-
+-      switch (config.videoFormat) {
+-        case format_h264:
+-          // 10-bit h264 encoding is not supported by our streaming protocol
+-          assert(!config.dynamicRange);
+-          ctx->profile = select_h264_profile(video_format.name, config, config::video.amd.amd_coder);
+-          break;
+-
+-        case format_hevc:
+-          if (config.chromaSamplingType == 1) {
+-            // HEVC uses the same RExt profile for both 8 and 10 bit YUV 4:4:4 encoding
+-            ctx->profile = AV_PROFILE_HEVC_REXT;
+-          } else {
+-            ctx->profile = config.dynamicRange ? AV_PROFILE_HEVC_MAIN_10 : AV_PROFILE_HEVC_MAIN;
+-          }
+-          break;
+-
+-        case format_av1:
+-          // AV1 supports both 8 and 10 bit encoding with the same Main profile
+-          // but YUV 4:4:4 sampling requires High profile
+-          ctx->profile = (config.chromaSamplingType == 1) ? AV_PROFILE_AV1_HIGH : AV_PROFILE_AV1_MAIN;
+-          break;
+-
+-        case format_mpeg2:
+-          ctx->profile = AV_PROFILE_MPEG2_MAIN;
+-          break;
+-
+-        case format_h263p:
+-          break;
+-      }
+-
+-      // B-frames delay decoder output, so never use them
+-      ctx->max_b_frames = 0;
+-
+-      if (is_legacy_video_format(config.videoFormat)) {
+-        // FFmpeg's legacy encoders reject the infinite GOP value used by modern codecs.
+-        ctx->gop_size = 600;
+-        ctx->keyint_min = 1;
+-      } else if (encoder.flags & FIXED_GOP_SIZE) {
+-        // Fixed GOP for encoders that don't support on-demand IDR (e.g. Media Foundation).
+-        ctx->gop_size = 120;  // ~2 seconds at 60 FPS - larger to reduce oversized IDR frame frequency
+-        ctx->keyint_min = 120;
+-      } else {
+-        // Use an infinite GOP length since I-frames are generated on demand.
+-        ctx->gop_size = encoder.flags & LIMITED_GOP_SIZE ?
+-                          std::numeric_limits<std::int16_t>::max() :
+-                          std::numeric_limits<int>::max();
+-        ctx->keyint_min = std::numeric_limits<int>::max();
+-      }
+-
+-      // Some client decoders have limits on the number of reference frames
+-      if (config.numRefFrames) {
+-        if (video_format[encoder_t::REF_FRAMES_RESTRICT]) {
+-          ctx->refs = config.numRefFrames;
+-        } else {
+-          BOOST_LOG(warning) << "Client requested reference frame limit, but encoder doesn't support it!"sv;
+-        }
+-      }
+-
+-      // We forcefully reset the flags to avoid clash on reuse of AVCodecContext
+-      ctx->flags = 0;
+-      ctx->flags |= AV_CODEC_FLAG_CLOSED_GOP | AV_CODEC_FLAG_LOW_DELAY;
+-
+-      ctx->flags2 |= AV_CODEC_FLAG2_FAST;
+-
+-      auto avcodec_colorspace = avcodec_colorspace_from_sunshine_colorspace(colorspace);
+-
+-      ctx->color_range = avcodec_colorspace.range;
+-      ctx->color_primaries = avcodec_colorspace.primaries;
+-      ctx->color_trc = avcodec_colorspace.transfer_function;
+-      ctx->colorspace = avcodec_colorspace.matrix;
+-
+-      // Used by cbs::make_sps_hevc
+-      ctx->sw_pix_fmt = sw_fmt;
+-
+-      if (hardware) {
+-        avcodec_buffer_t encoding_stream_context;
+-
+-        ctx->pix_fmt = platform_formats->avcodec_dev_pix_fmt;
+-
+-        // Create the base hwdevice context
+-        auto buf_or_error = platform_formats->init_avcodec_hardware_input_buffer(encode_device.get());
+-        if (buf_or_error.has_right()) {
+-          return nullptr;
+-        }
+-        encoding_stream_context = std::move(buf_or_error.left());
+-
+-        // If this encoder requires derivation from the base, derive the desired type
+-        if (platform_formats->avcodec_derived_dev_type != AV_HWDEVICE_TYPE_NONE) {
+-          avcodec_buffer_t derived_context;
+-
+-          // Allow the hwdevice to prepare for this type of context to be derived
+-          if (encode_device->prepare_to_derive_context(platform_formats->avcodec_derived_dev_type)) {
+-            return nullptr;
+-          }
+-
+-          auto err = av_hwdevice_ctx_create_derived(&derived_context, platform_formats->avcodec_derived_dev_type, encoding_stream_context.get(), 0);
+-          if (err) {
+-            std::array<char, AV_ERROR_MAX_STRING_SIZE> err_str {0};
+-            BOOST_LOG(error) << "Failed to derive device context: "sv << av_make_error_string(err_str.data(), AV_ERROR_MAX_STRING_SIZE, err);
+-
+-            return nullptr;
+-          }
+-
+-          encoding_stream_context = std::move(derived_context);
+-        }
+-
+-        // Initialize avcodec hardware frames
+-        {
+-          avcodec_buffer_t frame_ref {av_hwframe_ctx_alloc(encoding_stream_context.get())};
+-
+-          auto frame_ctx = (AVHWFramesContext *) frame_ref->data;
+-          frame_ctx->format = ctx->pix_fmt;
+-          frame_ctx->sw_format = sw_fmt;
+-          frame_ctx->height = ctx->height;
+-          frame_ctx->width = ctx->width;
+-          frame_ctx->initial_pool_size = 0;
+-
+-          // Allow the hwdevice to modify hwframe context parameters
+-          encode_device->init_hwframes(frame_ctx);
+-
+-          if (auto err = av_hwframe_ctx_init(frame_ref.get()); err < 0) {
+-            return nullptr;
+-          }
+-
+-          ctx->hw_frames_ctx = av_buffer_ref(frame_ref.get());
+-        }
+-
+-        ctx->slices = config.slicesPerFrame;
+-      } else /* software */ {
+-        ctx->pix_fmt = sw_fmt;
+-
+-        // Clients will request for the fewest slices per frame to get the
+-        // most efficient encode, but we may want to provide more slices than
+-        // requested to ensure we have enough parallelism for good performance.
+-        ctx->slices = std::max(config.slicesPerFrame, config::video.min_threads);
+-      }
+-
+-      if (encoder.flags & SINGLE_SLICE_ONLY) {
+-        ctx->slices = 1;
+-      }
+-
+-      ctx->thread_type = FF_THREAD_SLICE;
+-      ctx->thread_count = ctx->slices;
+-
+-      AVDictionary *options {nullptr};
+-      auto handle_option = [&options, &config](const encoder_t::option_t &option) {
+-        std::visit(
+-          util::overloaded {
+-            [&options, &option](int v) {
+-              av_dict_set_int(&options, option.name.c_str(), v, 0);
+-            },
+-            [&options, &option](int *v) {
+-              av_dict_set_int(&options, option.name.c_str(), *v, 0);
+-            },
+-            [&options, &option](std::optional<int> *v) {
+-              if (v->has_value()) {
+-                av_dict_set_int(&options, option.name.c_str(), **v, 0);
+-              }
+-            },
+-            [&options, &option](const std::function<int()> &v) {
+-              av_dict_set_int(&options, option.name.c_str(), v(), 0);
+-            },
+-            [&options, &option](const std::string &v) {
+-              av_dict_set(&options, option.name.c_str(), v.c_str(), 0);
+-            },
+-            [&options, &option](std::string *v) {
+-              if (!v->empty()) {
+-                av_dict_set(&options, option.name.c_str(), v->c_str(), 0);
+-              }
+-            },
+-            [&options, &option, &config](const std::function<const std::string(const config_t &cfg)> &v) {
+-              av_dict_set(&options, option.name.c_str(), v(config).c_str(), 0);
+-            }
+-          },
+-          option.value
+-        );
+-      };
+-
+-      // Apply common options, then format-specific overrides
+-      for (auto &option : video_format.common_options) {
+-        handle_option(option);
+-      }
+-      for (auto &option : (config.dynamicRange ? video_format.hdr_options : video_format.sdr_options)) {
+-        handle_option(option);
+-      }
+-      if (config.chromaSamplingType == 1) {
+-        for (auto &option : (config.dynamicRange ? video_format.hdr444_options : video_format.sdr444_options)) {
+-          handle_option(option);
+-        }
+-      }
+-      if (retries > 0) {
+-        for (auto &option : video_format.fallback_options) {
+-          handle_option(option);
+-        }
+-      }
+-
+-      auto bitrate = ((config::video.max_bitrate > 0) ? std::min(config.bitrate, config::video.max_bitrate) : config.bitrate) * 1000;
+-      BOOST_LOG(info) << "Streaming bitrate is " << bitrate;
+-      ctx->rc_max_rate = bitrate;
+-      ctx->bit_rate = bitrate;
+-
+-      if (encoder.flags & CBR_WITH_VBR) {
+-        // Ensure rc_max_bitrate != bit_rate to force VBR mode
+-        ctx->bit_rate--;
+-      } else {
+-        ctx->rc_min_rate = bitrate;
+-      }
+-
+-      if ((encoder.flags & RELAXED_COMPLIANCE) || config.videoFormat == format_h263p) {
+-        ctx->strict_std_compliance = FF_COMPLIANCE_UNOFFICIAL;
+-      }
+-
+-      if (!(encoder.flags & NO_RC_BUF_LIMIT)) {
+-        if (is_legacy_video_format(config.videoFormat)) {
+-          ctx->rc_buffer_size = bitrate;
+-        } else if (!hardware && (ctx->slices > 1 || config.videoFormat == format_hevc)) {
+-          // Use a larger rc_buffer_size for software encoding when slices are enabled,
+-          // because libx264 can severely degrade quality if the buffer is too small.
+-          // libx265 encounters this issue more frequently, so always scale the
+-          // buffer by 1.5x for software HEVC encoding.
+-          ctx->rc_buffer_size = bitrate / ((config.framerate * 10) / 15);
+-        } else {
+-          ctx->rc_buffer_size = bitrate / config.framerate;
+-
+-#ifndef __APPLE__
+-          if (encoder.name == "nvenc" && config::video.nv_legacy.vbv_percentage_increase > 0) {
+-            ctx->rc_buffer_size += ctx->rc_buffer_size * config::video.nv_legacy.vbv_percentage_increase / 100;
+-          }
+-#endif
+-        }
+-      }
+-
+-      // Allow the encoding device a final opportunity to set/unset or override any options
+-      encode_device->init_codec_options(ctx.get(), &options);
+-
+-      // avcodec_open2() leaves rejected or unused options in the dictionary; free them before a retry or return.
+-      const auto status = avcodec_open2(ctx.get(), codec, &options);
+-      av_dict_free(&options);
+-      if (status) {
+-        std::array<char, AV_ERROR_MAX_STRING_SIZE> err_str {0};
+-
+-        if (!video_format.fallback_options.empty() && retries == 0) {
+-          BOOST_LOG(info)
+-            << "Retrying with fallback configuration options for ["sv << video_format.name << "] after error: "sv
+-            << av_make_error_string(err_str.data(), AV_ERROR_MAX_STRING_SIZE, status);
+-
+-          continue;
+-        } else {
+-          BOOST_LOG(error)
+-            << "Could not open codec ["sv
+-            << video_format.name << "]: "sv
+-            << av_make_error_string(err_str.data(), AV_ERROR_MAX_STRING_SIZE, status);
+-
+-          return nullptr;
+-        }
+-      }
+-
+-      // Successfully opened the codec
+-      break;
++    const avcodec_ctx_inputs_t inputs {
++      .encoder = &encoder,
++      .platform_formats = platform_formats,
++      .codec = codec,
++      .config = config,
++      .sw_fmt = sw_fmt,
++      .hardware = hardware,
++    };
++    const int bitrate_kbps = config::video.max_bitrate > 0 ? std::min(config.bitrate, config::video.max_bitrate) : config.bitrate;
++    auto ctx = build_avcodec_ctx(inputs, bitrate_kbps, *encode_device, nullptr);
++    if (!ctx) {
++      return nullptr;
+     }
+ 
+     avcodec_frame_t frame {av_frame_alloc()};
+@@ -2658,6 +2874,8 @@ namespace video {
+       config.videoFormat <= 1 ? (1 - static_cast<int>(video_format[encoder_t::VUI_PARAMETERS])) * (1 + config.videoFormat) : 0
+     );
+ 
++    session->reconfigure_inputs = inputs;
++
+     return session;
+   }
+ 
+@@ -2727,10 +2945,40 @@ namespace video {
+     return nullptr;
+   }
+ 
++  /**
++   * @brief Apply a pending bitrate change to an encode session.
++   *
++   * @param session Encode session that receives the change.
++   * @param bitrate_change_events Event carrying new target bitrates, in kbps.
++   * @param bitrate_kbps Last target the session accepted, kept across encoder reinitializations.
++   */
++  void apply_bitrate_changes(encode_session_t &session, const safe::mail_raw_t::event_t<int> &bitrate_change_events, std::optional<int> &bitrate_kbps) {
++    // The event holds only the latest target, so one change at most is pending
++    if (auto kbps = bitrate_change_events->try_pop(); kbps.has_value() && session.set_bitrate(*kbps)) {
++      bitrate_kbps = *kbps;
++    }
++  }
++
++  /**
++   * @brief Carry an adaptive bitrate over to a newly created encode session.
++   *
++   * Encoders are created at the negotiated bitrate, so after a reinitialization the
++   * last target accepted by the previous encoder is applied again.
++   *
++   * @param session Newly created encode session.
++   * @param bitrate_kbps Last target accepted by the previous encode session, if any.
++   */
++  void restore_bitrate(encode_session_t &session, const std::optional<int> &bitrate_kbps) {
++    if (bitrate_kbps.has_value()) {
++      session.set_bitrate(*bitrate_kbps);
++    }
++  }
++
+   /**
+    * @brief Run one encode loop for a display capture stream.
+    *
+    * @param frame_nr Frame counter updated as frames are encoded.
++   * @param bitrate_kbps Last adaptive bitrate accepted by the encoder, kept across reinitializations.
+    * @param mail Session mail bus.
+    * @param images Captured image event source.
+    * @param config Video configuration.
+@@ -2742,6 +2990,7 @@ namespace video {
+    */
+   void encode_run(
+     int &frame_nr,  // Store progress of the frame number
++    std::optional<int> &bitrate_kbps,
+     safe::mail_t mail,
+     img_event_t images,
+     config_t config,
+@@ -2755,6 +3004,7 @@ namespace video {
+     if (!session) {
+       return;
+     }
++    restore_bitrate(*session, bitrate_kbps);
+ 
+     // As a workaround for NVENC hangs and to generally speed up encoder reinit,
+     // we will complete the encoder teardown in a separate thread if supported.
+@@ -2782,6 +3032,7 @@ namespace video {
+     auto packets = mail::man->queue<packet_t>(mail::video_packets);
+     auto idr_events = mail->event<bool>(mail::idr);
+     auto invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);
++    auto bitrate_change_events = mail->event<int>(mail::bitrate_change);
+ 
+     {
+       // Load a dummy image into the AVFrame to ensure we have something to encode
+@@ -2803,6 +3054,8 @@ namespace video {
+         }
+       }
+ 
++      apply_bitrate_changes(*session, bitrate_change_events, bitrate_kbps);
++
+       if (idr_events->peek()) {
+         requested_idr_frame = true;
+         idr_events->pop();
+@@ -2995,6 +3248,7 @@ namespace video {
+     if (!session) {
+       return std::nullopt;
+     }
++    restore_bitrate(*session, ctx.bitrate_kbps);
+ 
+     // Load the initial image to prepare for encoding
+     if (session->convert(img)) {
+@@ -3115,6 +3369,8 @@ namespace video {
+             ctx->idr_events->pop();
+           }
+ 
++          apply_bitrate_changes(*pos->session, ctx->bitrate_change_events, ctx->bitrate_kbps);
++
+           if (frame_captured && pos->session->convert(*captured_image)) {
+             BOOST_LOG(error) << "Could not convert image"sv;
+             ctx->shutdown_event->raise(true);
+@@ -3234,6 +3490,7 @@ namespace video {
+     }
+ 
+     int frame_nr = 1;
++    std::optional<int> bitrate_kbps;
+ 
+     auto touch_port_event = mail->event<input::touch_port_t>(mail::touch_port);
+     auto hdr_event = mail->event<hdr_info_t>(mail::hdr);
+@@ -3279,6 +3536,7 @@ namespace video {
+ 
+       encode_run(
+         frame_nr,
++        bitrate_kbps,
+         mail,
+         images,
+         config,
+@@ -3339,10 +3597,12 @@ namespace video {
+         std::move(idr_events),
+         mail->event<hdr_info_t>(mail::hdr),
+         mail->event<input::touch_port_t>(mail::touch_port),
++        mail->event<int>(mail::bitrate_change),
+         config,
+         encoder,
+         1,
+         channel_data,
++        std::nullopt,
+       });
+ 
+       // Wait for join signal
+diff --git a/src/video.h b/src/video.h
+index 7828187..ba9d51b 100644
+--- a/src/video.h
++++ b/src/video.h
+@@ -551,6 +551,14 @@ namespace video {
+      * @param last_frame Last frame.
+      */
+     virtual void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) = 0;
++
++    /**
++     * @brief Change the encoder's target bitrate during the session.
++     *
++     * @param bitrate_kbps New target bitrate, in kbps.
++     * @return True when the encoder will apply the change; false when it does not support it.
++     */
++    virtual bool set_bitrate(int bitrate_kbps) = 0;
+   };
+ 
+   // encoders
+diff --git a/src_assets/common/assets/web/configs/config_tabs.json b/src_assets/common/assets/web/configs/config_tabs.json
+index e328393..661e023 100644
+--- a/src_assets/common/assets/web/configs/config_tabs.json
++++ b/src_assets/common/assets/web/configs/config_tabs.json
+@@ -60,6 +60,16 @@
+         "refresh_rate_only": []
+       },
+       "max_bitrate": 0,
++      "bitrate_mode": "fixed",
++      "abr_rtt_threshold_ms": 100,
++      "abr_margin_ms": 20,
++      "abr_hysteresis_ms": 2000,
++      "abr_stable_time_ms": 1000,
++      "abr_beta": 0.7,
++      "abr_cubic_recovery_ms": 15000,
++      "abr_fast_convergence": "enabled",
++      "abr_min_kbps": 1000,
++      "abr_max_kbps": 0,
+       "max_stream_resolution": "",
+       "minimum_fps_target": 0
+     }
+diff --git a/src_assets/common/assets/web/configs/tabs/audiovideo/DisplayModesSettings.vue b/src_assets/common/assets/web/configs/tabs/audiovideo/DisplayModesSettings.vue
+index e00219b..e3d39e0 100644
+--- a/src_assets/common/assets/web/configs/tabs/audiovideo/DisplayModesSettings.vue
++++ b/src_assets/common/assets/web/configs/tabs/audiovideo/DisplayModesSettings.vue
+@@ -1,5 +1,6 @@
+ <script setup>
+ import { ref } from 'vue'
++import Checkbox from '../../../Checkbox.vue'
+ const props = defineProps({
+   platform: String,
+   config: Object,
+@@ -15,6 +16,83 @@ const config = ref(props.config)
+     <div class="form-text">{{ $t("config.max_bitrate_desc") }}</div>
+   </div>
+ 
++  <!--bitrate_mode-->
++  <div class="mb-3">
++    <label for="bitrate_mode" class="form-label">{{ $t("config.bitrate_mode") }}</label>
++    <select id="bitrate_mode" class="form-select" v-model="config.bitrate_mode">
++      <option value="fixed">{{ $t("config.bitrate_mode_fixed") }}</option>
++      <option value="adaptive">{{ $t("config.bitrate_mode_adaptive") }}</option>
++    </select>
++    <div class="form-text">{{ $t("config.bitrate_mode_desc") }}</div>
++  </div>
++
++  <template v-if="config.bitrate_mode === 'adaptive'">
++    <!--abr_rtt_threshold_ms-->
++    <div class="mb-3">
++      <label for="abr_rtt_threshold_ms" class="form-label">{{ $t("config.abr_rtt_threshold_ms") }}</label>
++      <input type="number" class="form-control" id="abr_rtt_threshold_ms" placeholder="100" min="1" max="10000" v-model="config.abr_rtt_threshold_ms" />
++      <div class="form-text">{{ $t("config.abr_rtt_threshold_ms_desc") }}</div>
++    </div>
++
++    <!--abr_margin_ms-->
++    <div class="mb-3">
++      <label for="abr_margin_ms" class="form-label">{{ $t("config.abr_margin_ms") }}</label>
++      <input type="number" class="form-control" id="abr_margin_ms" placeholder="20" min="0" max="10000" v-model="config.abr_margin_ms" />
++      <div class="form-text">{{ $t("config.abr_margin_ms_desc") }}</div>
++    </div>
++
++    <!--abr_hysteresis_ms-->
++    <div class="mb-3">
++      <label for="abr_hysteresis_ms" class="form-label">{{ $t("config.abr_hysteresis_ms") }}</label>
++      <input type="number" class="form-control" id="abr_hysteresis_ms" placeholder="2000" min="0" max="60000" v-model="config.abr_hysteresis_ms" />
++      <div class="form-text">{{ $t("config.abr_hysteresis_ms_desc") }}</div>
++    </div>
++
++    <!--abr_stable_time_ms-->
++    <div class="mb-3">
++      <label for="abr_stable_time_ms" class="form-label">{{ $t("config.abr_stable_time_ms") }}</label>
++      <input type="number" class="form-control" id="abr_stable_time_ms" placeholder="1000" min="0" max="60000" v-model="config.abr_stable_time_ms" />
++      <div class="form-text">{{ $t("config.abr_stable_time_ms_desc") }}</div>
++    </div>
++
++    <!--abr_beta-->
++    <div class="mb-3">
++      <label for="abr_beta" class="form-label">{{ $t("config.abr_beta") }}</label>
++      <input type="number" class="form-control" id="abr_beta" placeholder="0.7" min="0.1" max="0.95" step="0.05" v-model="config.abr_beta" />
++      <div class="form-text">{{ $t("config.abr_beta_desc") }}</div>
++    </div>
++
++    <!--abr_cubic_recovery_ms-->
++    <div class="mb-3">
++      <label for="abr_cubic_recovery_ms" class="form-label">{{ $t("config.abr_cubic_recovery_ms") }}</label>
++      <input type="number" class="form-control" id="abr_cubic_recovery_ms" placeholder="15000" min="1000" max="120000" v-model="config.abr_cubic_recovery_ms" />
++      <div class="form-text">{{ $t("config.abr_cubic_recovery_ms_desc") }}</div>
++    </div>
++
++    <!--abr_fast_convergence-->
++    <Checkbox class="mb-3"
++              id="abr_fast_convergence"
++              locale-prefix="config"
++              v-model="config.abr_fast_convergence"
++              default="true"
++    ></Checkbox>
++
++    <!--abr_min_kbps-->
++    <div class="mb-3">
++      <label for="abr_min_kbps" class="form-label">{{ $t("config.abr_min_kbps") }}</label>
++      <input type="number" class="form-control" id="abr_min_kbps" placeholder="1000" min="1" v-model="config.abr_min_kbps" />
++      <div class="form-text">{{ $t("config.abr_min_kbps_desc") }}</div>
++    </div>
++
++    <!--abr_max_kbps-->
++    <div class="mb-3">
++      <label for="abr_max_kbps" class="form-label">{{ $t("config.abr_max_kbps") }}</label>
++      <input type="number" class="form-control" id="abr_max_kbps" placeholder="0" min="0" v-model="config.abr_max_kbps" />
++      <div class="form-text">{{ $t("config.abr_max_kbps_desc") }}</div>
++    </div>
++
++  </template>
++
+   <!--max_stream_resolution-->
+   <div class="mb-3">
+     <label for="max_stream_resolution" class="form-label">{{ $t("config.max_stream_resolution") }}</label>
+diff --git a/src_assets/common/assets/web/public/assets/locale/en.json b/src_assets/common/assets/web/public/assets/locale/en.json
+index 9962a3a..b5071e0 100644
+--- a/src_assets/common/assets/web/public/assets/locale/en.json
++++ b/src_assets/common/assets/web/public/assets/locale/en.json
+@@ -108,6 +108,24 @@
+     "working_dir_desc": "The working directory that should be passed to the process. For example, some applications use the working directory to search for configuration files. If not set, Sunshine will default to the parent directory of the command"
+   },
+   "config": {
++    "abr_beta": "Adaptive Bitrate: Decrease Factor",
++    "abr_beta_desc": "Factor applied to the bitrate on each decrease (0.7 keeps 70% of the current bitrate).",
++    "abr_cubic_recovery_ms": "Adaptive Bitrate: Recovery Time (ms)",
++    "abr_cubic_recovery_ms_desc": "Time the bitrate takes to return to the rate held before the last decrease. After that, it keeps probing for more bandwidth.",
++    "abr_fast_convergence": "Adaptive Bitrate: Fast Convergence",
++    "abr_fast_convergence_desc": "When a decrease happens before the bitrate has fully recovered, aim the next recovery lower, closer to the bandwidth actually available.",
++    "abr_hysteresis_ms": "Adaptive Bitrate: Congestion Time (ms)",
++    "abr_hysteresis_ms_desc": "How long the round-trip time must stay above the threshold before the bitrate is decreased.",
++    "abr_margin_ms": "Adaptive Bitrate: Clear Margin (ms)",
++    "abr_margin_ms_desc": "The round-trip time must be this far below the threshold to count as a clear path.",
++    "abr_max_kbps": "Adaptive Bitrate: Maximum (Kbps)",
++    "abr_max_kbps_desc": "Highest bitrate the adaptive mode will use. If set to 0, it uses the bitrate requested by Moonlight, which is never exceeded.",
++    "abr_min_kbps": "Adaptive Bitrate: Minimum (Kbps)",
++    "abr_min_kbps_desc": "Lowest bitrate the adaptive mode will use. With VideoToolbox, keep it above the bitrate where the encoder starts dropping frames (for example about 6000 Kbps for 1080p60), or the stream will stutter.",
++    "abr_rtt_threshold_ms": "Adaptive Bitrate: RTT Threshold (ms)",
++    "abr_rtt_threshold_ms_desc": "Round-trip time above which the network is treated as congested.",
++    "abr_stable_time_ms": "Adaptive Bitrate: Clear Time (ms)",
++    "abr_stable_time_ms_desc": "How long the path must stay clear before each bitrate increase.",
+     "adapter_name": "Adapter Name",
+     "adapter_name_desc_linux_1": "Manually specify a GPU to use for capture.",
+     "adapter_name_desc_linux_2": "to find all devices capable of VAAPI",
+@@ -168,6 +186,10 @@
+     "back_button_timeout_desc": "If the Back/Select button is held down for the specified number of milliseconds, a Home/Guide button press is emulated. If set to a value < 0 (default), holding the Back/Select button will not emulate the Home/Guide button.",
+     "bind_address": "Bind address",
+     "bind_address_desc": "Set an IP address that exists on this host. An IPv4 address works with either address-family mode; an IPv6 address requires dual-stack mode. If left blank, Sunshine will bind to all available addresses for the configured address family.",
++    "bitrate_mode": "Bitrate Mode",
++    "bitrate_mode_adaptive": "Adaptive",
++    "bitrate_mode_desc": "Fixed streams at the bitrate requested by Moonlight. Adaptive lowers the bitrate when the client's round-trip time stays high (a sign of congestion) and raises it again once the path is clear, never above the bitrate requested by Moonlight. It works with any Moonlight client. Runtime changes are supported by FFmpeg-based encoders and VideoToolbox; native NVENC keeps a fixed bitrate. The defaults suit most networks; the options below are read when a stream starts.",
++    "bitrate_mode_fixed": "Fixed",
+     "capture": "Force a Specific Capture Method",
+     "capture_desc": "On automatic mode Sunshine will use the first one that works. NvFBC requires patched nvidia drivers.",
+     "category_advanced": "Advanced",
+diff --git a/tests/software_encode_test_utils.h b/tests/software_encode_test_utils.h
+new file mode 100644
+index 0000000..d989010
+--- /dev/null
++++ b/tests/software_encode_test_utils.h
+@@ -0,0 +1,247 @@
++/**
++ * @file tests/software_encode_test_utils.h
++ * @brief Helpers shared by tests that run the production software encode path on CPU frames.
++ */
++#pragma once
++
++// standard includes
++#include <algorithm>
++#include <atomic>
++#include <chrono>
++#include <cstddef>
++#include <cstdint>
++#include <memory>
++#include <optional>
++#include <vector>
++
++// local includes
++#include <src/platform/common.h>
++#include <src/utility.h>
++#include <src/video.h>
++
++namespace video {
++  /**
++   * @brief Create the production conversion device without starting desktop capture.
++   * @param display Deterministic display supplying CPU frames.
++   * @param encoder Backend under test.
++   * @param config Negotiated client configuration.
++   * @return Production encode device.
++   */
++  std::unique_ptr<platf::encode_device_t> make_encode_device(platf::display_t &display, const encoder_t &encoder, const config_t &config);
++
++  /**
++   * @brief Create a production encoding session for deterministic test frames.
++   * @param display Display geometry and codec support.
++   * @param encoder Backend under test.
++   * @param config Negotiated client configuration.
++   * @param width Capture width.
++   * @param height Capture height.
++   * @param device Frame conversion device.
++   * @return Production encode session.
++   */
++  std::unique_ptr<encode_session_t> make_encode_session(platf::display_t *display, const encoder_t &encoder, const config_t &config, int width, int height, std::unique_ptr<platf::encode_device_t> device);
++
++  /**
++   * @brief Encode and queue a frame using the same path as a streaming session.
++   * @param frame_nr Monotonic frame number.
++   * @param session Production encode session.
++   * @param packets Encoded packet queue.
++   * @param channel_data Unused stream identity for this headless test.
++   * @param frame_timestamp Optional capture timestamp.
++   * @return Zero on successful encoding.
++   */
++  int encode(int64_t frame_nr, encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, stream::session_t *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp);
++}  // namespace video
++
++namespace test_utils::software_encode {
++  /**
++   * @brief CPU display exercising production color conversion without a desktop or GPU.
++   */
++  class cpu_display_t: public platf::display_t {
++  public:
++    /**
++     * @brief Set a small frame size accepted by every software codec, including the legacy ones.
++     */
++    cpu_display_t() {
++      width = 176;
++      height = 144;
++      env_width = width;
++      env_height = height;
++    }
++
++    /**
++     * @brief Keep desktop capture disabled; frames are supplied directly by the test.
++     * @param push Unused capture callback.
++     * @param pull Unused image allocation callback.
++     * @param cursor Unused cursor state.
++     * @return Successful capture shutdown.
++     */
++    platf::capture_e capture(const push_captured_image_cb_t &push, const pull_free_image_cb_t &pull, const std::atomic<bool> *cursor) override {
++      return platf::capture_e::ok;
++    }
++
++    /**
++     * @brief Leave image allocation to the deterministic test buffer.
++     * @return Empty image handle.
++     */
++    std::shared_ptr<platf::img_t> alloc_img() override {
++      return {};
++    }
++
++    /**
++     * @brief Accept the caller's initialized image.
++     * @param image Unused image.
++     * @return Zero on success.
++     */
++    int dummy_img(platf::img_t *image) override {
++      return 0;
++    }
++
++    /**
++     * @brief Request production software color conversion.
++     * @param format Requested encoder pixel format.
++     * @return CPU encode device wrapped by the production software converter.
++     */
++    std::unique_ptr<platf::avcodec_encode_device_t> make_avcodec_encode_device(platf::pix_fmt_e format) override {
++      return std::make_unique<platf::avcodec_encode_device_t>();
++    }
++  };
++
++  /**
++   * @brief Stream configuration for a small, single-slice software encode at 30 fps and 1000 kbps.
++   *
++   * @param video_format Sunshine video format to encode.
++   * @return Configuration matching `cpu_display_t`.
++   */
++  inline video::config_t small_stream_config(int video_format) {
++    video::config_t config {};
++    config.videoFormat = video_format;
++    config.width = 176;
++    config.height = 144;
++    config.framerate = 30;
++    config.framerateX100 = 3000;
++    config.bitrate = 1000;
++    config.slicesPerFrame = 1;
++    config.numRefFrames = 1;
++    config.encoderCscMode = 1;
++    return config;
++  }
++
++  /**
++   * @brief Create a production software encode session for a CPU display.
++   *
++   * @param display Display supplying the frame geometry.
++   * @param config Negotiated client configuration.
++   * @return Encode session, or null on failure.
++   */
++  inline std::unique_ptr<video::encode_session_t> make_software_session(cpu_display_t &display, const video::config_t &config) {
++    auto device = video::make_encode_device(display, video::software, config);
++    if (!device) {
++      return nullptr;
++    }
++    return video::make_encode_session(&display, video::software, config, display.width, display.height, std::move(device));
++  }
++
++  /**
++   * @brief Open a low-delay FFmpeg decoder.
++   *
++   * @param codec_id Codec to decode.
++   * @return Open decoder context, or an empty context on failure.
++   */
++  inline video::avcodec_ctx_t open_low_delay_decoder(AVCodecID codec_id) {
++    const auto decoder = avcodec_find_decoder(codec_id);
++    if (!decoder) {
++      return {};
++    }
++    video::avcodec_ctx_t context {avcodec_alloc_context3(decoder)};
++    if (!context) {
++      return {};
++    }
++    context->flags |= AV_CODEC_FLAG_LOW_DELAY;
++    if (avcodec_open2(context.get(), decoder, nullptr) != 0) {
++      return {};
++    }
++    return context;
++  }
++
++  /**
++   * @brief BGRA frame owning its pixels, ready to pass to an encode session's `convert`.
++   */
++  class bgra_frame_t {
++  public:
++    /**
++     * @brief Allocate a uniformly filled frame.
++     * @param width Frame width in pixels.
++     * @param height Frame height in pixels.
++     * @param fill Value of every byte.
++     */
++    bgra_frame_t(int width, int height, std::uint8_t fill):
++        pixels(static_cast<std::size_t>(width) * height * 4, fill) {
++      image.data = pixels.data();
++      image.width = width;
++      image.height = height;
++      image.pixel_pitch = 4;
++      image.row_pitch = width * image.pixel_pitch;
++    }
++
++    /**
++     * @brief Not copyable, because `image` points into `pixels`.
++     */
++    bgra_frame_t(const bgra_frame_t &) = delete;
++
++    /**
++     * @brief Not copyable, because `image` points into `pixels`.
++     * @return Never returns.
++     */
++    bgra_frame_t &operator=(const bgra_frame_t &) = delete;
++
++    std::vector<std::uint8_t> pixels;  ///< BGRA pixel bytes.
++    platf::img_t image;  ///< Image view over `pixels`.
++  };
++
++  /**
++   * @brief Encode one test frame: the first frame is requested as IDR, the others as inter frames.
++   *
++   * The first pixel changes with the frame number so consecutive frames differ.
++   *
++   * @param session Production encode session.
++   * @param frame Frame to encode.
++   * @param frame_nr Monotonic frame number, starting at 0.
++   * @param packets Queue receiving the encoded packets.
++   * @return Zero on success.
++   */
++  inline int encode_test_frame(video::encode_session_t &session, bgra_frame_t &frame, int frame_nr, safe::mail_raw_t::queue_t<video::packet_t> &packets) {
++    frame.pixels[0] = static_cast<std::uint8_t>(frame_nr * 20);
++    if (auto status = session.convert(frame.image)) {
++      return status;
++    }
++    if (frame_nr == 0) {
++      session.request_idr_frame();
++    } else {
++      session.request_normal_frame();
++    }
++    return video::encode(frame_nr, session, packets, nullptr, std::nullopt);
++  }
++
++  /**
++   * @brief Send an encoded packet to an FFmpeg decoder.
++   *
++   * @param decoder Open decoder context.
++   * @param packet Encoded packet produced by an encode session.
++   * @return Result of `avcodec_send_packet`, or a negative FFmpeg error if the packet could not be allocated.
++   */
++  inline int send_packet_to_decoder(AVCodecContext *decoder, video::packet_raw_t &packet) {
++    auto *av_packet = av_packet_alloc();
++    if (!av_packet) {
++      return AVERROR(ENOMEM);
++    }
++    auto release = util::fail_guard([&av_packet] {
++      av_packet_free(&av_packet);
++    });
++    if (auto status = av_new_packet(av_packet, static_cast<int>(packet.data_size()))) {
++      return status;
++    }
++    std::copy_n(packet.data(), packet.data_size(), av_packet->data);
++    return avcodec_send_packet(decoder, av_packet);
++  }
++}  // namespace test_utils::software_encode
+diff --git a/tests/unit/platform/macos/test_vt_encoder.mm b/tests/unit/platform/macos/test_vt_encoder.mm
+index 4b75ef6..402ef38 100644
+--- a/tests/unit/platform/macos/test_vt_encoder.mm
++++ b/tests/unit/platform/macos/test_vt_encoder.mm
+@@ -1377,4 +1377,30 @@ TEST(VTFrameTracker, TreatsAZeroLimitAsOneFrameInFlight) {
+                         std::chrono::milliseconds(0)),
+             nullptr);
+ }
++
++/**
++ * @brief The bitrate of a running compression session can be changed in place.
++ */
++TEST(VTEncoder, ChangesTheBitrateOfARunningSession) {
++  auto device = platf::vt::make_encode_device(platf::pix_fmt_e::nv12, [](int, int) {
++  },
++                                              [](int) {
++                                              });
++  ASSERT_TRUE(device);
++  EXPECT_FALSE(device->set_bitrate(5000)) << "No session exists before init_encoder";
++
++  video::config_t config {};
++  config.width = 1280;
++  config.height = 720;
++  config.framerate = 60;
++  config.bitrate = 10000;
++  config.videoFormat = 0;
++  const video::sunshine_colorspace_t colorspace {video::colorspace_e::rec709, false, 8};
++  if (!device->init_encoder(config, colorspace)) {
++    GTEST_SKIP() << "No VideoToolbox hardware encoder available";
++  }
++
++  EXPECT_TRUE(device->set_bitrate(5000));
++  EXPECT_TRUE(device->set_bitrate(10000));
++}
+ #endif
+diff --git a/tests/unit/test_bitrate_controller.cpp b/tests/unit/test_bitrate_controller.cpp
+new file mode 100644
+index 0000000..33e6715
+--- /dev/null
++++ b/tests/unit/test_bitrate_controller.cpp
+@@ -0,0 +1,241 @@
++/**
++ * @file tests/unit/test_bitrate_controller.cpp
++ * @brief Tests for the MACCA adaptive bitrate controller.
++ */
++
++// test includes
++#include "../tests_common.h"
++
++// standard includes
++#include <chrono>
++#include <cmath>
++#include <optional>
++#include <vector>
++
++// local includes
++#include <src/bitrate_controller.h>
++
++using namespace std::literals;
++
++namespace {
++  constexpr std::uint32_t congested_rtt = 150;  ///< Above the default 100 ms threshold.
++  constexpr std::uint32_t clear_rtt = 10;  ///< Below the default threshold minus margin (80 ms).
++  constexpr std::uint32_t grey_rtt = 90;  ///< Between threshold minus margin and threshold.
++
++  /**
++   * @brief Drives a controller with samples at a fixed frame interval.
++   */
++  class BitrateControllerTest: public testing::Test {
++  protected:
++    /**
++     * @brief Create the controller under test.
++     *
++     * @param initial_kbps Negotiated bitrate.
++     * @param params Policy parameters.
++     */
++    void make(int initial_kbps, const bitrate::params_t &params = {}) {
++      controller_.emplace(initial_kbps, params);
++    }
++
++    /**
++     * @brief Feed samples with a constant RTT for a duration, one every 16 ms.
++     *
++     * @param rtt_ms RTT of every sample.
++     * @param duration Time to advance.
++     * @return Every target change, in order.
++     */
++    std::vector<int> feed(std::uint32_t rtt_ms, std::chrono::milliseconds duration) {
++      std::vector<int> changes;
++      const auto end = now_ + duration;
++      while (now_ < end) {
++        now_ += 16ms;
++        if (auto target = controller_->on_sample(now_, rtt_ms); target.has_value()) {
++          changes.push_back(*target);
++          last_change_at_ = now_;
++        }
++      }
++      return changes;
++    }
++
++    /**
++     * @brief Feed congested samples until the first decrease.
++     */
++    void congest_once() {
++      const auto changes = feed(congested_rtt, 2100ms);
++      ASSERT_EQ(changes.size(), 1);
++    }
++
++    /**
++     * @brief Get the controller under test.
++     *
++     * @return Controller created by `make`.
++     */
++    bitrate::bitrate_controller_t &controller() {
++      return *controller_;
++    }
++
++    /**
++     * @brief Get the simulated clock.
++     *
++     * @return Time of the most recent sample.
++     */
++    std::chrono::steady_clock::time_point now() const {
++      return now_;
++    }
++
++    /**
++     * @brief Get the time of the most recent target change.
++     *
++     * @return Time of the sample that changed the target.
++     */
++    std::chrono::steady_clock::time_point last_change_at() const {
++      return last_change_at_;
++    }
++
++  private:
++    std::chrono::steady_clock::time_point now_ {};  ///< Simulated clock.
++    std::chrono::steady_clock::time_point last_change_at_ {};  ///< Time of the most recent target change.
++    std::optional<bitrate::bitrate_controller_t> controller_;  ///< Controller under test.
++  };
++}  // namespace
++
++TEST_F(BitrateControllerTest, KeepsTheNegotiatedBitrateOnAClearPath) {
++  make(20000);
++  EXPECT_TRUE(feed(clear_rtt, 60s).empty());
++  EXPECT_EQ(controller().current_target_kbps(), 20000);
++}
++
++TEST_F(BitrateControllerTest, DecreasesOnlyAfterTheHysteresisWindow) {
++  make(20000);
++  EXPECT_TRUE(feed(congested_rtt, 1900ms).empty());
++
++  const auto changes = feed(congested_rtt, 1200ms);
++  ASSERT_EQ(changes.size(), 1);
++  EXPECT_EQ(changes[0], 14000);
++  EXPECT_EQ(controller().recovery_target_kbps(), 20000);
++}
++
++TEST_F(BitrateControllerTest, ShortSpikesDoNotTriggerADecrease) {
++  make(20000);
++  for (int i = 0; i < 10; ++i) {
++    feed(congested_rtt, 1500ms);
++    feed(clear_rtt, 100ms);
++  }
++  EXPECT_EQ(controller().current_target_kbps(), 20000);
++}
++
++TEST_F(BitrateControllerTest, CascadedDecreasesWaitForAFullWindowAndStopAtTheFloor) {
++  bitrate::params_t params;
++  params.min_kbps = 5000;
++  make(20000, params);
++
++  const auto changes = feed(congested_rtt, 30s);
++  ASSERT_EQ(changes.size(), 4);
++  EXPECT_EQ(changes[0], 14000);
++  EXPECT_EQ(changes[1], 9800);
++  EXPECT_EQ(changes[2], 6860);
++  EXPECT_EQ(changes[3], 5000);
++}
++
++TEST_F(BitrateControllerTest, AppliesFastConvergenceOnACascadedDecrease) {
++  make(20000);
++  feed(congested_rtt, 4100ms);  // two decreases: 20000 -> 14000 -> 9800
++  EXPECT_EQ(controller().current_target_kbps(), 9800);
++  EXPECT_EQ(controller().recovery_target_kbps(), 11900);  // 14000 * (1 + 0.7) / 2
++}
++
++TEST_F(BitrateControllerTest, KeepsTheRecoveryTargetWithoutFastConvergence) {
++  bitrate::params_t params;
++  params.fast_convergence = false;
++  make(20000, params);
++  feed(congested_rtt, 4100ms);
++  EXPECT_EQ(controller().current_target_kbps(), 9800);
++  EXPECT_EQ(controller().recovery_target_kbps(), 14000);
++}
++
++TEST_F(BitrateControllerTest, RecoversAlongTheCubicCurve) {
++  make(20000);
++  congest_once();
++  ASSERT_EQ(controller().current_target_kbps(), 14000);
++  const auto decrease_at = last_change_at();
++
++  constexpr double k = 15.0;
++  constexpr double c = 0.3 * 20000 / (k * k * k);
++  int previous = controller().current_target_kbps();
++  int increases = 0;
++  while (now() - decrease_at < 15s) {
++    for (const int target : feed(clear_rtt, 100ms)) {
++      const double t = std::chrono::duration<double>(last_change_at() - decrease_at).count();
++      EXPECT_GT(target, previous);
++      EXPECT_EQ(target, static_cast<int>(c * std::pow(t - k, 3) + 20000)) << "t = " << t;
++      previous = target;
++      ++increases;
++    }
++  }
++
++  // One increase per second, ending just below the rate held before the decrease
++  EXPECT_GE(increases, 12);
++  EXPECT_LE(increases, 14);
++  EXPECT_LT(controller().current_target_kbps(), 20000);
++  EXPECT_GT(controller().current_target_kbps(), 19990);
++}
++
++TEST_F(BitrateControllerTest, ProbesPastTheRecoveryTargetUpToTheCeiling) {
++  bitrate::params_t params;
++  params.fast_convergence = false;
++  make(20000, params);
++  feed(congested_rtt, 4100ms);  // 20000 -> 14000 -> 9800; recovery target 14000
++  feed(clear_rtt, 40s);
++  EXPECT_EQ(controller().current_target_kbps(), 20000);
++}
++
++TEST_F(BitrateControllerTest, DoesNotOverflowLongAfterTheLastDecrease) {
++  make(500000);
++  congest_once();
++  feed(grey_rtt, 3h);
++  feed(clear_rtt, 5s);
++  EXPECT_EQ(controller().current_target_kbps(), 500000);
++}
++
++TEST_F(BitrateControllerTest, NeitherIncreasesNorDecreasesInsideTheMargin) {
++  make(20000);
++  congest_once();
++  ASSERT_EQ(controller().current_target_kbps(), 14000);
++  EXPECT_TRUE(feed(grey_rtt, 30s).empty());
++}
++
++TEST_F(BitrateControllerTest, ChangesTheTargetAtMostOncePerDecisionInterval) {
++  make(20000);
++  congest_once();
++  const auto changes = feed(clear_rtt, 10s);
++  EXPECT_GE(changes.size(), 8);
++  EXPECT_LE(changes.size(), 10);
++}
++
++TEST_F(BitrateControllerTest, RespectsAConfiguredCeilingBelowTheNegotiatedBitrate) {
++  bitrate::params_t params;
++  params.max_kbps = 10000;
++  make(20000, params);
++  EXPECT_EQ(controller().current_target_kbps(), 10000);
++  congest_once();
++  EXPECT_EQ(controller().current_target_kbps(), 7000);
++  feed(clear_rtt, 60s);
++  EXPECT_EQ(controller().current_target_kbps(), 10000);
++}
++
++TEST_F(BitrateControllerTest, NeverExceedsTheNegotiatedBitrate) {
++  bitrate::params_t params;
++  params.max_kbps = 50000;
++  make(20000, params);
++  congest_once();
++  feed(clear_rtt, 60s);
++  EXPECT_EQ(controller().current_target_kbps(), 20000);
++}
++
++TEST_F(BitrateControllerTest, KeepsAFloorAboveTheCeilingFromBlockingDecreases) {
++  bitrate::params_t params;
++  params.min_kbps = 30000;
++  make(20000, params);
++  EXPECT_TRUE(feed(congested_rtt, 10s).empty());
++  EXPECT_EQ(controller().current_target_kbps(), 20000);
++}
+diff --git a/tests/unit/test_config.cpp b/tests/unit/test_config.cpp
+index 2ede084..ee55d2e 100644
+--- a/tests/unit/test_config.cpp
++++ b/tests/unit/test_config.cpp
+@@ -325,6 +325,49 @@ TEST_F(ConfigPersistenceTest, ParsesFecPercentagesAndRejectsOutOfRangeValues) {
+   }
+ }
+ 
++/**
++ * @brief Verify the adaptive bitrate options parse, and invalid values keep the previous setting.
++ */
++TEST_F(ConfigPersistenceTest, ParsesAdaptiveBitrateOptions) {
++  const auto original_stream = config::stream;
++  const auto restore_stream = util::fail_guard([original_stream]() {
++    config::stream = original_stream;
++  });
++  const auto apps_file = config_file().parent_path() / "sunshine_test_config_apps.json";
++  ASSERT_EQ(file_handler::write_file(apps_file.string().c_str(), "{}"), 0);
++  config::stream.file_apps = apps_file.string();
++
++  EXPECT_EQ(config::stream.bitrate_mode, "fixed");
++
++  config::apply_config_for_test(
++    "bitrate_mode = adaptive\n"
++    "abr_rtt_threshold_ms = 120\n"
++    "abr_margin_ms = 30\n"
++    "abr_hysteresis_ms = 1500\n"
++    "abr_stable_time_ms = 500\n"
++    "abr_beta = 0.5\n"
++    "abr_cubic_recovery_ms = 10000\n"
++    "abr_fast_convergence = disabled\n"
++    "abr_min_kbps = 2000\n"
++    "abr_max_kbps = 30000\n"
++  );
++  EXPECT_EQ(config::stream.bitrate_mode, "adaptive");
++  EXPECT_EQ(config::stream.abr_rtt_threshold_ms, 120);
++  EXPECT_EQ(config::stream.abr_margin_ms, 30);
++  EXPECT_EQ(config::stream.abr_hysteresis_ms, 1500);
++  EXPECT_EQ(config::stream.abr_stable_time_ms, 500);
++  EXPECT_DOUBLE_EQ(config::stream.abr_beta, 0.5);
++  EXPECT_EQ(config::stream.abr_cubic_recovery_ms, 10000);
++  EXPECT_FALSE(config::stream.abr_fast_convergence);
++  EXPECT_EQ(config::stream.abr_min_kbps, 2000);
++  EXPECT_EQ(config::stream.abr_max_kbps, 30000);
++
++  config::apply_config_for_test("bitrate_mode = turbo\nabr_beta = 1.5\nabr_cubic_recovery_ms = 0\n");
++  EXPECT_EQ(config::stream.bitrate_mode, "fixed");
++  EXPECT_DOUBLE_EQ(config::stream.abr_beta, 0.5);
++  EXPECT_EQ(config::stream.abr_cubic_recovery_ms, 10000);
++}
++
+ TEST_F(ConfigPersistenceTest, ParsesNvencTwoPassModesAndDefaultsUnknownValues) {
+   using enum nvenc::nvenc_two_pass;
+   const auto original_video = config::video;
+diff --git a/tests/unit/test_legacy_codec_roundtrip.cpp b/tests/unit/test_legacy_codec_roundtrip.cpp
+index 180be90..0869599 100644
+--- a/tests/unit/test_legacy_codec_roundtrip.cpp
++++ b/tests/unit/test_legacy_codec_roundtrip.cpp
+@@ -3,6 +3,7 @@
+  * @brief Round-trip negotiated legacy codecs through production encoding and an external FFmpeg decoder.
+  */
+ // test includes
++#include "../software_encode_test_utils.h"
+ #include "../tests_common.h"
+ 
+ // standard includes
+@@ -34,94 +35,7 @@ extern "C" {
+ #include <src/rtsp.h>
+ #include <src/video.h>
+ 
+-namespace video {
+-  /**
+-   * @brief Create the production conversion device without starting desktop capture.
+-   * @param display Deterministic display supplying CPU frames.
+-   * @param encoder Backend under test.
+-   * @param config Negotiated client configuration.
+-   * @return Production encode device.
+-   */
+-  std::unique_ptr<platf::encode_device_t> make_encode_device(platf::display_t &display, const encoder_t &encoder, const config_t &config);
+-
+-  /**
+-   * @brief Create a production encoding session for deterministic test frames.
+-   * @param display Display geometry and codec support.
+-   * @param encoder Backend under test.
+-   * @param config Negotiated client configuration.
+-   * @param width Capture width.
+-   * @param height Capture height.
+-   * @param device Frame conversion device.
+-   * @return Production encode session.
+-   */
+-  std::unique_ptr<encode_session_t> make_encode_session(platf::display_t *display, const encoder_t &encoder, const config_t &config, int width, int height, std::unique_ptr<platf::encode_device_t> device);
+-
+-  /**
+-   * @brief Encode and queue a frame using the same path as a streaming session.
+-   * @param frame_nr Monotonic frame number.
+-   * @param session Production encode session.
+-   * @param packets Encoded packet queue.
+-   * @param channel_data Unused stream identity for this headless test.
+-   * @param frame_timestamp Optional capture timestamp.
+-   * @return Zero on successful encoding.
+-   */
+-  int encode(int64_t frame_nr, encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, stream::session_t *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp);
+-}  // namespace video
+-
+ namespace {
+-  /**
+-   * @brief CPU display exercising production color conversion without a desktop or GPU.
+-   */
+-  class test_display_t: public platf::display_t {
+-  public:
+-    /**
+-     * @brief Set a small frame size accepted by both legacy codecs.
+-     */
+-    test_display_t() {
+-      width = 176;
+-      height = 144;
+-      env_width = width;
+-      env_height = height;
+-    }
+-
+-    /**
+-     * @brief Keep desktop capture disabled; frames are supplied directly by the test.
+-     * @param push Unused capture callback.
+-     * @param pull Unused image allocation callback.
+-     * @param cursor Unused cursor state.
+-     * @return Successful capture shutdown.
+-     */
+-    platf::capture_e capture(const push_captured_image_cb_t &push, const pull_free_image_cb_t &pull, const std::atomic<bool> *cursor) override {
+-      return platf::capture_e::ok;
+-    }
+-
+-    /**
+-     * @brief Leave image allocation to the deterministic test buffer.
+-     * @return Empty image handle.
+-     */
+-    std::shared_ptr<platf::img_t> alloc_img() override {
+-      return {};
+-    }
+-
+-    /**
+-     * @brief Accept the caller's initialized image.
+-     * @param image Unused image.
+-     * @return Zero on success.
+-     */
+-    int dummy_img(platf::img_t *image) override {
+-      return 0;
+-    }
+-
+-    /**
+-     * @brief Request production software color conversion.
+-     * @param format Requested encoder pixel format.
+-     * @return CPU encode device wrapped by the production software converter.
+-     */
+-    std::unique_ptr<platf::avcodec_encode_device_t> make_avcodec_encode_device(platf::pix_fmt_e format) override {
+-      return std::make_unique<platf::avcodec_encode_device_t>();
+-    }
+-  };
+-
+   /**
+    * @brief Frames reported by the external FFmpeg decoder.
+    */
+@@ -218,16 +132,7 @@ TEST_P(LegacyCodecRoundTripTest, DecodesProductionPacketsForTheNegotiatedCodec)
+   const auto sdp = rtsp_stream::describe_video_codecs(mode);
+   const auto negotiated = chooseVideoFormat(format, mode, sdp.c_str());
+   ASSERT_EQ(negotiated, format);
+-  video::config_t config {};
+-  config.videoFormat = getVideoBitStreamFormat(negotiated);
+-  config.width = 176;
+-  config.height = 144;
+-  config.framerate = 30;
+-  config.framerateX100 = 3000;
+-  config.bitrate = 1000;
+-  config.slicesPerFrame = 1;
+-  config.numRefFrames = 1;
+-  config.encoderCscMode = 1;
++  const auto config = test_utils::software_encode::small_stream_config(getVideoBitStreamFormat(negotiated));
+ 
+   auto &codec = config.videoFormat == video::format_mpeg2 ? video::software.mpeg2 : video::software.h263p;
+   const auto saved_capabilities = codec.capabilities;
+@@ -236,10 +141,8 @@ TEST_P(LegacyCodecRoundTripTest, DecodesProductionPacketsForTheNegotiatedCodec)
+   });
+   codec[video::encoder_t::PASSED] = true;
+ 
+-  test_display_t display;
+-  auto device = video::make_encode_device(display, video::software, config);
+-  ASSERT_TRUE(device);
+-  auto session = video::make_encode_session(&display, video::software, config, display.width, display.height, std::move(device));
++  test_utils::software_encode::cpu_display_t display;
++  auto session = test_utils::software_encode::make_software_session(display, config);
+   ASSERT_TRUE(session);
+ 
+   const bool mpeg2 = config.videoFormat == video::format_mpeg2;
+@@ -250,24 +153,11 @@ TEST_P(LegacyCodecRoundTripTest, DecodesProductionPacketsForTheNegotiatedCodec)
+ 
+   auto mailbox = std::make_shared<safe::mail_raw_t>();
+   auto packets = mailbox->queue<video::packet_t>("video");
+-  std::vector<uint8_t> pixels(static_cast<std::size_t>(config.width) * config.height * 4, 64);
+-  platf::img_t image;
+-  image.data = pixels.data();
+-  image.width = config.width;
+-  image.height = config.height;
+-  image.pixel_pitch = 4;
+-  image.row_pitch = config.width * image.pixel_pitch;
++  test_utils::software_encode::bgra_frame_t bgra {config.width, config.height, 64};
+   int encoded_frames = 0;
+   bool saw_inter_frame = false;
+   for (int frame = 0; frame < 5; ++frame) {
+-    pixels[0] = static_cast<uint8_t>(frame * 20);
+-    ASSERT_EQ(session->convert(image), 0);
+-    if (frame == 0) {
+-      session->request_idr_frame();
+-    } else {
+-      session->request_normal_frame();
+-    }
+-    ASSERT_EQ(video::encode(frame, *session, packets, nullptr, std::nullopt), 0);
++    ASSERT_EQ(test_utils::software_encode::encode_test_frame(*session, bgra, frame, packets), 0);
+     while (packets->peek()) {
+       auto packet = packets->pop();
+       ASSERT_TRUE(packet);
+diff --git a/tests/unit/test_stream.cpp b/tests/unit/test_stream.cpp
+index 8482576..d21af45 100644
+--- a/tests/unit/test_stream.cpp
++++ b/tests/unit/test_stream.cpp
+@@ -11,6 +11,7 @@
+ #include <chrono>
+ #include <cstdint>
+ #include <functional>
++#include <memory>
+ #include <optional>
+ #include <string>
+ #include <string_view>
+@@ -21,6 +22,7 @@
+ #include <rs.h>
+ 
+ // local includes
++#include <src/bitrate_controller.h>
+ #include <src/config.h>
+ #include <src/network.h>
+ #include <src/utility.h>
+@@ -30,6 +32,7 @@ namespace stream {
+   std::optional<std::pair<std::uint16_t, std::string_view>> parse_control_packet(const ENetPacket &packet);
+   bool test_receive_ping_endpoints(bool session_id_pings);
+   std::optional<std::pair<std::uint32_t, std::uint32_t>> test_accepted_peer_timeout();
++  std::unique_ptr<bitrate::bitrate_controller_t> make_bitrate_controller(int negotiated_kbps);
+   int test_recv_ping(bool send_ping, std::chrono::milliseconds timeout, std::optional<std::chrono::milliseconds> stop_after, std::chrono::milliseconds &elapsed);
+   std::optional<std::chrono::steady_clock::time_point> test_ping_deadline_at_publication(std::chrono::steady_clock::time_point now, std::chrono::milliseconds timeout);
+ 
+@@ -207,3 +210,78 @@ TEST(ControlPacketTests, AcceptsTypeAndPayload) {
+   EXPECT_EQ(message->first, 0x0206);
+   EXPECT_EQ(message->second, "abc");
+ }
++
++namespace {
++  /**
++   * @brief Restores the stream and video settings changed by an adaptive bitrate test.
++   */
++  class StreamBitrateControllerTest: public BaseTest {
++  protected:
++    /**
++     * @brief Restore the saved settings.
++     */
++    void TearDown() override {
++      config::stream = original_stream;
++      config::video.max_bitrate = original_max_bitrate;
++      BaseTest::TearDown();
++    }
++
++  private:
++    config::stream_t original_stream = config::stream;  ///< Stream settings before the test.
++    int original_max_bitrate = config::video.max_bitrate;  ///< Host bitrate ceiling before the test.
++  };
++}  // namespace
++
++/**
++ * @brief Fixed bitrate mode does not create a controller.
++ */
++TEST_F(StreamBitrateControllerTest, FixedModeHasNoController) {
++  config::stream.bitrate_mode = "fixed";
++  EXPECT_EQ(stream::make_bitrate_controller(20000), nullptr);
++}
++
++/**
++ * @brief Adaptive mode starts from the negotiated bitrate.
++ */
++TEST_F(StreamBitrateControllerTest, AdaptiveModeStartsAtTheNegotiatedBitrate) {
++  config::stream.bitrate_mode = "adaptive";
++  config::video.max_bitrate = 0;
++  const auto controller = stream::make_bitrate_controller(20000);
++  ASSERT_NE(controller, nullptr);
++  EXPECT_EQ(controller->current_target_kbps(), 20000);
++}
++
++/**
++ * @brief Adaptive mode starts from the host bitrate ceiling when it is lower than the negotiated bitrate.
++ */
++TEST_F(StreamBitrateControllerTest, AdaptiveModeStartsAtTheHostCeiling) {
++  config::stream.bitrate_mode = "adaptive";
++  config::video.max_bitrate = 8000;
++  const auto controller = stream::make_bitrate_controller(20000);
++  ASSERT_NE(controller, nullptr);
++  EXPECT_EQ(controller->current_target_kbps(), 8000);
++}
++
++/**
++ * @brief The controller uses the configured tuning parameters.
++ */
++TEST_F(StreamBitrateControllerTest, AdaptiveModeUsesTheConfiguredParameters) {
++  config::stream.bitrate_mode = "adaptive";
++  config::video.max_bitrate = 0;
++  config::stream.abr_rtt_threshold_ms = 50;
++  config::stream.abr_hysteresis_ms = 500;
++  config::stream.abr_beta = 0.5;
++  config::stream.abr_min_kbps = 6000;
++  const auto controller = stream::make_bitrate_controller(20000);
++  ASSERT_NE(controller, nullptr);
++
++  std::vector<int> changes;
++  std::chrono::steady_clock::time_point now {};
++  for (int i = 0; i < 200; ++i) {
++    now += std::chrono::milliseconds {16};
++    if (auto target = controller->on_sample(now, 60); target.has_value()) {
++      changes.push_back(*target);
++    }
++  }
++  EXPECT_EQ(changes, (std::vector {10000, 6000}));
++}
+diff --git a/tests/unit/test_video_bitrate.cpp b/tests/unit/test_video_bitrate.cpp
+new file mode 100644
+index 0000000..004cab4
+--- /dev/null
++++ b/tests/unit/test_video_bitrate.cpp
+@@ -0,0 +1,206 @@
++/**
++ * @file tests/unit/test_video_bitrate.cpp
++ * @brief Tests for runtime bitrate changes of encode sessions.
++ */
++// test includes
++#include "../software_encode_test_utils.h"
++#include "../tests_common.h"
++
++// standard includes
++#include <algorithm>
++#include <chrono>
++#include <cstddef>
++#include <memory>
++#include <optional>
++#include <vector>
++
++// local includes
++#include <src/config.h>
++#include <src/utility.h>
++#include <src/video.h>
++
++namespace video {
++  /**
++   * @brief Apply a pending bitrate change to an encode session.
++   * @param session Encode session that receives the change.
++   * @param bitrate_change_events Event carrying new target bitrates, in kbps.
++   * @param bitrate_kbps Last target the session accepted.
++   */
++  void apply_bitrate_changes(encode_session_t &session, const safe::mail_raw_t::event_t<int> &bitrate_change_events, std::optional<int> &bitrate_kbps);
++
++  /**
++   * @brief Carry an adaptive bitrate over to a newly created encode session.
++   * @param session Newly created encode session.
++   * @param bitrate_kbps Last target accepted by the previous encode session, if any.
++   */
++  void restore_bitrate(encode_session_t &session, const std::optional<int> &bitrate_kbps);
++}  // namespace video
++
++namespace {
++  /**
++   * @brief Encode session that records the bitrate changes it receives.
++   */
++  class recording_session_t: public video::encode_session_t {
++  public:
++    /**
++     * @brief Create a session that accepts or rejects bitrate changes.
++     * @param accept Whether `set_bitrate` succeeds.
++     */
++    explicit recording_session_t(bool accept):
++        accept {accept} {
++    }
++
++    /**
++     * @brief Ignore the image.
++     * @param img Unused image.
++     * @return Zero.
++     */
++    int convert(platf::img_t &img) override {
++      return 0;
++    }
++
++    /**
++     * @brief Ignore the request.
++     */
++    void request_idr_frame() override {
++      // Not used by these tests: only bitrate changes are recorded.
++    }
++
++    /**
++     * @brief Ignore the request.
++     */
++    void request_normal_frame() override {
++      // Not used by these tests: only bitrate changes are recorded.
++    }
++
++    /**
++     * @brief Ignore the request.
++     * @param first_frame Unused first frame.
++     * @param last_frame Unused last frame.
++     */
++    void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) override {
++      // Not used by these tests: only bitrate changes are recorded.
++    }
++
++    /**
++     * @brief Record the requested bitrate.
++     * @param bitrate_kbps Requested bitrate, in kbps.
++     * @return Whether the session accepts changes.
++     */
++    bool set_bitrate(int bitrate_kbps) override {
++      requested.push_back(bitrate_kbps);
++      return accept;
++    }
++
++    bool accept;  ///< Whether `set_bitrate` succeeds.
++    std::vector<int> requested;  ///< Every bitrate requested, in order.
++  };
++
++}  // namespace
++
++/**
++ * @brief A pending change reaches the session and is remembered once accepted.
++ */
++TEST(VideoBitrateChangeTest, RemembersAcceptedChanges) {
++  auto mailbox = std::make_shared<safe::mail_raw_t>();
++  auto events = mailbox->event<int>("bitrate_change");
++  recording_session_t session {true};
++  std::optional<int> bitrate_kbps;
++
++  video::apply_bitrate_changes(session, events, bitrate_kbps);
++  EXPECT_TRUE(session.requested.empty());
++  EXPECT_FALSE(bitrate_kbps);
++
++  events->raise(9000);
++  events->raise(7000);
++  video::apply_bitrate_changes(session, events, bitrate_kbps);
++  EXPECT_EQ(session.requested, (std::vector {7000}));
++  EXPECT_EQ(bitrate_kbps, 7000);
++  EXPECT_FALSE(events->peek());
++}
++
++/**
++ * @brief A change the encoder does not support is not remembered.
++ */
++TEST(VideoBitrateChangeTest, ForgetsRejectedChanges) {
++  auto mailbox = std::make_shared<safe::mail_raw_t>();
++  auto events = mailbox->event<int>("bitrate_change");
++  recording_session_t session {false};
++  std::optional<int> bitrate_kbps;
++
++  events->raise(7000);
++  video::apply_bitrate_changes(session, events, bitrate_kbps);
++  EXPECT_EQ(session.requested, (std::vector {7000}));
++  EXPECT_FALSE(bitrate_kbps);
++}
++
++/**
++ * @brief A new encode session gets the last accepted bitrate, and nothing before any change.
++ */
++TEST(VideoBitrateChangeTest, RestoresTheLastBitrateOnANewSession) {
++  recording_session_t fresh {true};
++  video::restore_bitrate(fresh, std::nullopt);
++  EXPECT_TRUE(fresh.requested.empty());
++
++  recording_session_t reinitialized {true};
++  video::restore_bitrate(reinitialized, 7000);
++  EXPECT_EQ(reinitialized.requested, (std::vector {7000}));
++}
++
++/**
++ * @brief An FFmpeg encode session rebuilds its codec at the new bitrate and restarts with a decodable key frame.
++ */
++TEST(VideoBitrateChangeTest, AvcodecSessionChangesBitrateWithAKeyFrame) {
++  const auto original_max_bitrate = config::video.max_bitrate;
++  const auto saved_capabilities = video::software.mpeg2.capabilities;
++  auto restore = util::fail_guard([&saved_capabilities, original_max_bitrate] {
++    video::software.mpeg2.capabilities = saved_capabilities;
++    config::video.max_bitrate = original_max_bitrate;
++  });
++  video::software.mpeg2[video::encoder_t::PASSED] = true;
++  config::video.max_bitrate = 1500;
++
++  const auto config = test_utils::software_encode::small_stream_config(video::format_mpeg2);
++  test_utils::software_encode::cpu_display_t display;
++  auto session = test_utils::software_encode::make_software_session(display, config);
++  ASSERT_TRUE(session);
++
++  auto decode_context = test_utils::software_encode::open_low_delay_decoder(AV_CODEC_ID_MPEG2VIDEO);
++  ASSERT_TRUE(decode_context);
++  video::avcodec_frame_t decoded {av_frame_alloc()};
++  ASSERT_TRUE(decoded);
++  int decoded_frames = 0;
++  const auto receive = [&] {
++    while (avcodec_receive_frame(decode_context.get(), decoded.get()) == 0) {
++      ++decoded_frames;
++      av_frame_unref(decoded.get());
++    }
++  };
++
++  auto mailbox = std::make_shared<safe::mail_raw_t>();
++  auto packets = mailbox->queue<video::packet_t>("video");
++  test_utils::software_encode::bgra_frame_t bgra {config.width, config.height, 64};
++
++  std::vector<bool> idr_frames;
++  for (int frame = 0; frame < 6; ++frame) {
++    if (frame == 3) {
++      // Above the host ceiling, so the rebuilt codec is clamped to max_bitrate
++      ASSERT_TRUE(session->set_bitrate(5000));
++    }
++    ASSERT_EQ(test_utils::software_encode::encode_test_frame(*session, bgra, frame, packets), 0);
++    while (packets->peek()) {
++      auto packet = packets->pop();
++      ASSERT_TRUE(packet);
++      ASSERT_GT(packet->data_size(), 0);
++      idr_frames.push_back(packet->is_idr());
++      ASSERT_EQ(test_utils::software_encode::send_packet_to_decoder(decode_context.get(), *packet), 0);
++      receive();
++    }
++  }
++  ASSERT_EQ(avcodec_send_packet(decode_context.get(), nullptr), 0);
++  receive();
++
++  ASSERT_EQ(idr_frames.size(), 6);
++  EXPECT_EQ(idr_frames, (std::vector {true, false, false, true, false, false}));
++  EXPECT_EQ(decoded_frames, 6);
++}

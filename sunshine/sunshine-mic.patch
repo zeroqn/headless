@@ -1,8 +1,8 @@
 diff --git a/cmake/compile_definitions/common.cmake b/cmake/compile_definitions/common.cmake
-index 8219564..c2ac39e 100644
+index 0433191..40cfcc1 100644
 --- a/cmake/compile_definitions/common.cmake
 +++ b/cmake/compile_definitions/common.cmake
-@@ -178,6 +178,8 @@ set(SUNSHINE_TARGET_FILES
+@@ -180,6 +180,8 @@ set(SUNSHINE_TARGET_FILES
          "${CMAKE_SOURCE_DIR}/src/input.h"
          "${CMAKE_SOURCE_DIR}/src/audio.cpp"
          "${CMAKE_SOURCE_DIR}/src/audio.h"
@@ -12,10 +12,10 @@ index 8219564..c2ac39e 100644
          "${CMAKE_SOURCE_DIR}/src/platform/permissions.cpp"
          "${CMAKE_SOURCE_DIR}/src/platform/permissions.h"
 diff --git a/cmake/compile_definitions/linux.cmake b/cmake/compile_definitions/linux.cmake
-index 1188d40..7b58eb8 100644
+index 0edde2a..ebece60 100644
 --- a/cmake/compile_definitions/linux.cmake
 +++ b/cmake/compile_definitions/linux.cmake
-@@ -289,6 +289,21 @@ if(PIPEWIRE_FOUND)
+@@ -291,6 +291,21 @@ if(PIPEWIRE_FOUND)
              "${CMAKE_SOURCE_DIR}/src/platform/linux/pipewire.cpp")
  endif()
  
@@ -38,10 +38,10 @@ index 1188d40..7b58eb8 100644
  set(PORTAL_FOUND OFF)
  if(PIPEWIRE_FOUND AND GIO_FOUND AND ${SUNSHINE_ENABLE_PORTAL})
 diff --git a/docs/configuration.md b/docs/configuration.md
-index afba89c..99706c2 100644
+index 9d60ac8..bbe16d3 100644
 --- a/docs/configuration.md
 +++ b/docs/configuration.md
-@@ -914,6 +914,37 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
+@@ -916,6 +916,37 @@ consent prompt for directory ACLs, so the Web UI shows setup steps for correctin
      </tr>
  </table>
  
@@ -80,10 +80,10 @@ index afba89c..99706c2 100644
  
  <table>
 diff --git a/src/audio.cpp b/src/audio.cpp
-index 00ddb12..92770d6 100644
+index d657c41..e970168 100644
 --- a/src/audio.cpp
 +++ b/src/audio.cpp
-@@ -279,6 +279,39 @@ namespace audio {
+@@ -303,6 +303,39 @@ namespace audio {
      return control_shared.ref();
    }
  
@@ -124,10 +124,10 @@ index 00ddb12..92770d6 100644
      if (!ctx.control) {
        return false;
 diff --git a/src/audio.h b/src/audio.h
-index a670925..568e9c6 100644
+index eca9b41..5c46f47 100644
 --- a/src/audio.h
 +++ b/src/audio.h
-@@ -144,4 +144,30 @@ namespace audio {
+@@ -171,4 +171,30 @@ namespace audio {
     * @param ctx Native context object used by the operation or callback.
     */
    bool is_audio_ctx_sink_available(const audio_ctx_t &ctx);
@@ -159,10 +159,10 @@ index a670925..568e9c6 100644
 +  int write_mic_pcm(const std::int16_t *samples, std::size_t frame_count);
  }  // namespace audio
 diff --git a/src/config.cpp b/src/config.cpp
-index 81c7965..f71b69d 100644
+index 0094d68..887693b 100644
 --- a/src/config.cpp
 +++ b/src/config.cpp
-@@ -806,6 +806,7 @@ namespace config {
+@@ -807,6 +807,7 @@ namespace config {
      true,  // stream audio
      true,  // install_steam_drivers
      false,  // external_audio
@@ -170,7 +170,7 @@ index 81c7965..f71b69d 100644
    };
  
    /**
-@@ -1815,6 +1816,7 @@ namespace config {
+@@ -1817,6 +1818,7 @@ namespace config {
      bool_f(vars, "stream_audio", audio.stream);
      bool_f(vars, "install_steam_audio_drivers", audio.install_steam_drivers);
      bool_f(vars, "external_audio", audio.external_audio);
@@ -179,10 +179,10 @@ index 81c7965..f71b69d 100644
      string_restricted_f(vars, "origin_web_ui_allowed", nvhttp.origin_web_ui_allowed, {"pc"sv, "lan"sv, "wan"sv});
  
 diff --git a/src/config.h b/src/config.h
-index f1a8491..7d5257c 100644
+index 6c96ca0..09d2a60 100644
 --- a/src/config.h
 +++ b/src/config.h
-@@ -244,6 +244,7 @@ namespace config {
+@@ -245,6 +245,7 @@ namespace config {
      bool stream;  ///< Enable audio streaming to clients
      bool install_steam_drivers;  ///< Install Steam audio drivers for enhanced compatibility
      bool external_audio;  ///< Windows capture-only mode; an external router owns endpoint defaults and formats.
@@ -191,7 +191,7 @@ index f1a8491..7d5257c 100644
  
    /**
 diff --git a/src/crypto.cpp b/src/crypto.cpp
-index 4837fa8..e15d878 100644
+index 3f24138..fbec339 100644
 --- a/src/crypto.cpp
 +++ b/src/crypto.cpp
 @@ -141,6 +141,21 @@ namespace crypto {
@@ -216,7 +216,7 @@ index 4837fa8..e15d878 100644
      int gcm_t::decrypt(const std::string_view &tagged_cipher, std::vector<std::uint8_t> &plaintext, aes_t *iv) {
        if (!decrypt_ctx && init_decrypt_gcm(decrypt_ctx, &key, iv, padding)) {
          return -1;
-@@ -309,6 +324,34 @@ namespace crypto {
+@@ -307,6 +322,34 @@ namespace crypto {
          cipher_t {cipher_ctx_t {EVP_CIPHER_CTX_new()}, cipher_ctx_t {EVP_CIPHER_CTX_new()}, key_material, use_padding} {
      }
  
@@ -814,10 +814,10 @@ index 0000000..d70fee4
 +  };
 +}  // namespace mic_mixer
 diff --git a/src/platform/common.h b/src/platform/common.h
-index de03e7c..f1292ea 100644
+index 18885fe..0cdb99c 100644
 --- a/src/platform/common.h
 +++ b/src/platform/common.h
-@@ -922,6 +922,38 @@ namespace platf {
+@@ -975,6 +975,38 @@ namespace platf {
       */
      virtual std::optional<sink_t> sink_info() = 0;
  
@@ -1498,7 +1498,7 @@ index 0000000..2bcbe35
 +  write(const std::int16_t *samples, std::size_t frame_count);
 +}  // namespace platf::mic_redirect
 diff --git a/src/rtsp.cpp b/src/rtsp.cpp
-index c3e6b37..69b93e8 100644
+index cb18d46..64fb6b3 100644
 --- a/src/rtsp.cpp
 +++ b/src/rtsp.cpp
 @@ -900,6 +900,11 @@ namespace rtsp_stream {
@@ -1575,10 +1575,10 @@ index bfbd7be..2a03a90 100644
  
      std::optional<crypto::cipher::gcm_t> rtsp_cipher;  ///< AES-GCM cipher used once encrypted RTSP is negotiated.
 diff --git a/src/stream.cpp b/src/stream.cpp
-index a222b40..b5cbe4f 100644
+index 0065d5f..3481973 100644
 --- a/src/stream.cpp
 +++ b/src/stream.cpp
-@@ -8,9 +8,13 @@
+@@ -9,9 +9,13 @@
  #include <cstring>
  #include <fstream>
  #include <future>
@@ -1592,7 +1592,7 @@ index a222b40..b5cbe4f 100644
  
  // lib includes
  #include <boost/endian/arithmetic.hpp>
-@@ -26,6 +30,7 @@
+@@ -27,6 +31,7 @@
  #include "globals.h"
  #include "input.h"
  #include "logging.h"
@@ -1600,7 +1600,7 @@ index a222b40..b5cbe4f 100644
  #include "network.h"
  #include "platform/common.h"
  #include "process.h"
-@@ -318,6 +323,13 @@ namespace stream {
+@@ -319,6 +324,13 @@ namespace stream {
      AUDIO_FEC_HEADER fecHeader;  ///< Audio forward-error-correction header.
    };
  
@@ -1614,7 +1614,7 @@ index a222b40..b5cbe4f 100644
  #pragma pack(pop)
  
    static_assert(sizeof(video_packet_raw_t) == sizeof(RTP_PACKET) + 4 + sizeof(NV_VIDEO_PACKET));
-@@ -491,7 +503,60 @@ namespace stream {
+@@ -498,7 +510,60 @@ namespace stream {
      udp::socket video_sock {io_context};  ///< UDP socket bound for video packet transmission.
      udp::socket audio_sock {io_context};  ///< UDP socket bound for audio packet transmission.
  
@@ -1675,7 +1675,7 @@ index a222b40..b5cbe4f 100644
    };
  
    /**
-@@ -542,6 +607,9 @@ namespace stream {
+@@ -549,6 +614,9 @@ namespace stream {
  
        audio_fec_packet_t fec_packet;  ///< Reusable packet header for audio forward-error-correction shards.
        std::unique_ptr<platf::deinit_t> qos;  ///< Lifetime guard for audio-socket QoS configuration.
@@ -1685,7 +1685,7 @@ index a222b40..b5cbe4f 100644
      } audio;  ///< Audio capture configuration for the stream..
  
      struct {
-@@ -633,6 +701,833 @@ namespace stream {
+@@ -640,6 +708,833 @@ namespace stream {
     * @param ctx Native context object used by the operation or callback.
     * @return 0 on success; nonzero when broadcast setup fails.
     */
@@ -2519,7 +2519,7 @@ index a222b40..b5cbe4f 100644
    int start_broadcast(broadcast_ctx_t &ctx);
    /**
     * @brief Stop broadcast processing.
-@@ -2098,6 +2993,7 @@ namespace stream {
+@@ -2169,6 +3064,7 @@ namespace stream {
      ctx.control_thread = std::jthread {controlBroadcastThread, &ctx.control_server};
  
      ctx.recv_thread = std::jthread {recvThread, std::ref(ctx)};
@@ -2527,7 +2527,7 @@ index a222b40..b5cbe4f 100644
  
      return 0;
    }
-@@ -2119,10 +3015,15 @@ namespace stream {
+@@ -2190,10 +3086,15 @@ namespace stream {
  
      ctx.message_queue_queue->stop();
      ctx.io_context.stop();
@@ -2543,7 +2543,7 @@ index a222b40..b5cbe4f 100644
      video_packets.reset();
      audio_packets.reset();
  
-@@ -2134,6 +3035,8 @@ namespace stream {
+@@ -2205,6 +3106,8 @@ namespace stream {
      ctx.audio_thread.join();
      BOOST_LOG(debug) << "Waiting for main control thread to end..."sv;
      ctx.control_thread.join();
@@ -2552,7 +2552,7 @@ index a222b40..b5cbe4f 100644
      BOOST_LOG(debug) << "All broadcasting threads ended"sv;
  
      broadcast_shutdown_event->reset();
-@@ -2310,6 +3213,14 @@ namespace stream {
+@@ -2381,6 +3284,14 @@ namespace stream {
        session.videoThread.join();
        BOOST_LOG(debug) << "Waiting for audio to end..."sv;
        session.audioThread.join();
@@ -2567,7 +2567,7 @@ index a222b40..b5cbe4f 100644
        BOOST_LOG(debug) << "Waiting for control to end..."sv;
        session.controlEnd.view();
        // Reset input on session stop to avoid stuck repeated keys
-@@ -2371,6 +3282,12 @@ namespace stream {
+@@ -2442,6 +3353,12 @@ namespace stream {
        session.audioThread = std::jthread {audioThread, &session};
        session.videoThread = std::jthread {videoThread, &session};
  
@@ -2580,7 +2580,7 @@ index a222b40..b5cbe4f 100644
        session.state.store(state_e::RUNNING, std::memory_order_relaxed);
  
        // If this is the first session, invoke the platform callbacks
-@@ -2452,6 +3369,7 @@ namespace stream {
+@@ -2523,6 +3440,7 @@ namespace stream {
        session->audio.avRiKeyId = util::endian::big(*(std::uint32_t *) launch_session.iv.data());
        session->audio.sequenceNumber = 0;
        session->audio.timestamp = 0;

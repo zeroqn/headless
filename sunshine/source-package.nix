@@ -23,11 +23,11 @@ let
   ]);
   src = pkgs.fetchgit {
     url = "https://github.com/SunshineStream/Sunshine.git";
-    rev = "b12662e562b319f942f459404fe766a79748bb6a";
-    hash = "sha256-jvr1ULNj/Vi1CDkTNqRCjnZeFJNiVHI8srCtBd7yLv4=";
+    rev = "9ddaadcd2dd2b30b16aa48191b992dfd44fe4bb2";
+    hash = "sha256-k+1CQe2GKDw7OVZwzoZZsDgpHUlh2lnmX5uRgsp0v2M=";
     fetchSubmodules = true;
   };
-  version = "2026.11.27.vulkan";
+  version = "2026.12.15.vulkan";
 
   # Upstream resolves its C/C++ dependencies through CPM/FetchContent while
   # configuring, which needs the network. Every checkout it asks for is pinned
@@ -112,13 +112,15 @@ sunshine.overrideAttrs (old: {
     ./sunshine-bounded-launch-prep.patch
     ./sunshine-pairing-session-retry.patch
     ./sunshine-cpm-offline-sources.patch
+    ./sunshine-session-start-stop.patch
+    ./sunshine-adaptive-bitrate.patch
   ];
 
   ui = pkgs.buildNpmPackage {
     inherit src version;
 
     pname = "sunshine-ui";
-    npmDepsHash = "sha256-RO9VtNC++Sj/4zaBnd8c2G1ii2Ai1PbpnEl4S9lJUCE=";
+    npmDepsHash = "sha256-5F2OisztHv3mNKqyitHPqTLaP9I/atD90KsEaRqIhTs=";
     nodejs = pkgs.nodejs_24;
 
     # keep npm dependency hashing tied to this repo's checked-in lockfile

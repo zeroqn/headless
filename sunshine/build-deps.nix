@@ -5,15 +5,15 @@
 }:
 
 let
-  releaseTag = "v2026.1017.131201";
+  releaseTag = "v2026.1207.15500";
   platformAssets = {
     x86_64-linux = {
       name = "Linux-x86_64-ffmpeg.tar.gz";
-      hash = "sha256-st5RGcsKuJy2A4rLdSmbIT+XoMedNFVwaK3WOVEfiBU=";
+      hash = "sha256-Ev7A2O8g3d8yzKKm1b0Sq9+xpaDwM5xe0TgSlJbOzLc==";
     };
     aarch64-linux = {
       name = "Linux-aarch64-ffmpeg.tar.gz";
-      hash = "sha256-+myo9xaSLr1L4iJke/ly7AUK8UVAYYZ4fEO/oDU/Ch0=";
+      hash = "sha256-byxI1DtKirEx6wSm926s/Fx/CO85htty5hC2XZjKC3Q==";
     };
   };
   system = stdenvNoCC.hostPlatform.system;

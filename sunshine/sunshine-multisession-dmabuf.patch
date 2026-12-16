@@ -1,8 +1,8 @@
 diff --git a/src/nvhttp.cpp b/src/nvhttp.cpp
-index 45730c5..a8f98d5 100644
+index 6847e70..f8a2251 100644
 --- a/src/nvhttp.cpp
 +++ b/src/nvhttp.cpp
-@@ -1582,6 +1582,15 @@ namespace nvhttp {
+@@ -1583,6 +1583,15 @@ namespace nvhttp {
      );
      tree.put("root.resume", 1);
  
@@ -19,7 +19,7 @@ index 45730c5..a8f98d5 100644
    }
  
 diff --git a/src/rtsp.cpp b/src/rtsp.cpp
-index 69b93e8..5f2342f 100644
+index 64fb6b3..421c738 100644
 --- a/src/rtsp.cpp
 +++ b/src/rtsp.cpp
 @@ -653,6 +653,33 @@ namespace rtsp_stream {
@@ -95,10 +95,10 @@ index 2a03a90..dd00cbf 100644
     * @brief Runs the RTSP server loop.
     */
 diff --git a/src/stream.cpp b/src/stream.cpp
-index b5cbe4f..0c06a05 100644
+index 3481973..6b8ee7f 100644
 --- a/src/stream.cpp
 +++ b/src/stream.cpp
-@@ -7,6 +7,8 @@
+@@ -8,6 +8,8 @@
  #include <array>
  #include <cstring>
  #include <fstream>
@@ -107,7 +107,7 @@ index b5cbe4f..0c06a05 100644
  #include <future>
  #include <mutex>
  #include <optional>
-@@ -86,6 +88,18 @@ using asio::ip::udp;
+@@ -87,6 +89,18 @@ using asio::ip::udp;
  using namespace std::literals;
  
  namespace stream {
@@ -126,7 +126,7 @@ index b5cbe4f..0c06a05 100644
  
    /**
     * @brief Enumerates supported socket options.
-@@ -3177,6 +3191,13 @@ namespace stream {
+@@ -3248,6 +3262,13 @@ namespace stream {
        return session.client_cert;
      }
  
@@ -140,7 +140,7 @@ index b5cbe4f..0c06a05 100644
      /**
       * @brief Stop the active streaming session and prevent new packets from being queued.
       */
-@@ -3247,7 +3268,9 @@ namespace stream {
+@@ -3318,7 +3339,9 @@ namespace stream {
          platf::streaming_will_stop();
        }
  
@@ -172,18 +172,18 @@ index c2b4a11..2ddfe38 100644
    }  // namespace session
  }  // namespace stream
 diff --git a/src/video.cpp b/src/video.cpp
-index fb40162..772c87b 100644
+index 9b3201b..7daa6f2 100644
 --- a/src/video.cpp
 +++ b/src/video.cpp
-@@ -7,6 +7,7 @@
- #include <array>
+@@ -8,6 +8,7 @@
  #include <atomic>
  #include <bitset>
+ #include <cmath>
 +#include <cstdlib>
  #include <deque>
  #include <list>
  #include <thread>
-@@ -1468,7 +1469,7 @@ namespace video {
+@@ -1483,7 +1484,7 @@ namespace video {
      },
      {},  // H.263+
      // RC buffer size will be set in platform code if supported
@@ -192,7 +192,7 @@ index fb40162..772c87b 100644
    };
  
    #ifdef SUNSHINE_BUILD_VULKAN
-@@ -1543,7 +1544,7 @@ namespace video {
+@@ -1558,7 +1559,7 @@ namespace video {
      },
      {},  // MPEG-2
      {},  // H.263+
@@ -201,7 +201,7 @@ index fb40162..772c87b 100644
    };
    #endif  // SUNSHINE_BUILD_VULKAN
  #endif  // linux
-@@ -3277,7 +3278,18 @@ namespace video {
+@@ -3312,7 +3313,18 @@ namespace video {
      config = resolve_dynamic_range(*encoder, config);
  
      idr_events->raise(true);
