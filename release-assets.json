@@ -83,13 +83,13 @@
       }
     },
     "mesa": {
-      "version": "26.1.8",
-      "revision": "mesa-26.1.8",
+      "version": "26.3.2",
+      "revision": "mesa-26.3.2",
       "assets": {
         "x86_64-linux": {
-          "name": "mesa-26.1.8-x86_64-linux.tar.gz",
-          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mesa-26.1.8-x86_64-linux.tar.gz",
-          "hash": "sha256-nys9blAC0GzunuuVXZ1xPKHYjf4N8ukWJj3MuGVOIns="
+          "name": "mesa-26.3.2-x86_64-linux.tar.gz",
+          "url": "https://github.com/zeroqn/headless/releases/download/main-build/mesa-26.3.2-x86_64-linux.tar.gz",
+          "hash": "sha256-BWvbfVLHd4V24HvN0RMlcNTuXf3KinnA4I2FKxcfe9s="
         }
       }
     }
