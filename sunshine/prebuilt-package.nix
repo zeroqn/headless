@@ -4,7 +4,7 @@
   stdenvNoCC,
   autoPatchelfHook,
   autoAddDriverRunpath,
-  makeWrapper,
+  makeBinaryWrapper,
   python3,
   releaseAsset,
   runtimeDeps ? [ ],
@@ -24,7 +24,7 @@ stdenvNoCC.mkDerivation {
   nativeBuildInputs = [
     autoPatchelfHook
     autoAddDriverRunpath
-    makeWrapper
+    makeBinaryWrapper
     python3
   ];
 
@@ -81,7 +81,7 @@ PY
     # it with a wrapper for this package output instead of preserving stale
     # /nix/store references from the publishing machine.
     rm "$out/bin/sunshine"
-    makeWrapper "$out/bin/.sunshine-wrapped" "$out/bin/sunshine" \
+    makeBinaryWrapper "$out/bin/.sunshine-wrapped" "$out/bin/sunshine" \
       --inherit-argv0 \
       --chdir "$out" \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeDeps}"
