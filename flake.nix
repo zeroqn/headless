@@ -2,7 +2,7 @@
   description = "Prebuilt Niri headless, ELYTerminal, Sunshine, Moonlight Qt, Waypipe, and mimalloc release flake";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     flake-utils.url = "github:numtide/flake-utils";
     niri-src.url = "github:zeroqn/niri/headless";
   };
