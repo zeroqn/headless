@@ -5,17 +5,6 @@
     "tag": "main-build"
   },
   "packages": {
-    "niri": {
-      "version": "main-build-main",
-      "revision": "main",
-      "assets": {
-        "x86_64-linux": {
-          "name": "niri-headless-main-x86_64-linux.tar.gz",
-          "url": "https://github.com/zeroqn/headless/releases/download/main-build/niri-headless-main-x86_64-linux.tar.gz",
-          "hash": "sha256-laM2N5HhJEU97YqyzEetacEF9+WC5Qm3ePI5SfYGIZg="
-        }
-      }
-    },
     "sunshine": {
       "version": "2026.12.15.vulkan",
       "revision": "9ddaadcd2dd2b30b16aa48191b992dfd44fe4bb2",

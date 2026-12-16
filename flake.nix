@@ -1,10 +1,9 @@
 {
-  description = "Prebuilt Niri headless, ELYTerminal, Sunshine, Moonlight Qt, Waypipe, and mimalloc release flake";
+  description = "Prebuilt ELYTerminal, Sunshine, Moonlight Qt, Waypipe, and mimalloc release flake";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     flake-utils.url = "github:numtide/flake-utils";
-    niri-src.url = "github:zeroqn/niri/headless";
   };
 
   outputs =
@@ -12,11 +11,10 @@
       self,
       nixpkgs,
       flake-utils,
-      niri-src,
     }:
     let
       releaseMeta = builtins.fromJSON (builtins.readFile ./release-assets.json);
-      supportedSystems = builtins.attrNames releaseMeta.packages.niri.assets;
+      supportedSystems = builtins.attrNames releaseMeta.packages.sunshine.assets;
 
       # ELYTerminal publishes its own release assets, so this pin replaces the
       # release-assets.json entry the other packages derive from this repo's
@@ -31,22 +29,6 @@
           hash = "sha256-a+GAa8Xb+SOJ7+RF7dOTfLyhRdrpaHQakxsDFpRE7G8=";
         };
       };
-
-      niriRuntimeDeps =
-        pkgs: with pkgs; [
-          cairo
-          dbus
-          libGL
-          libdisplay-info
-          libinput
-          seatd
-          libgbm
-          libxkbcommon
-          pango
-          pipewire
-          systemd
-          wayland
-        ];
 
       elyterminalRuntimeDeps =
         pkgs: with pkgs; [
@@ -152,18 +134,6 @@
           vulkan-loader
           gcc-unwrapped
         ];
-
-      mkNiriBinaryPackage =
-        pkgs: system:
-        pkgs.callPackage ./prebuilt-package.nix {
-          runtimeDeps = niriRuntimeDeps pkgs;
-          releaseAsset = releaseMeta.packages.niri.assets.${system} // {
-            inherit system;
-            inherit (releaseMeta) owner repo;
-            inherit (releaseMeta.release) tag;
-            inherit (releaseMeta.packages.niri) version;
-          };
-        };
 
       mkElyterminalBinaryPackage =
         pkgs: system:
@@ -327,7 +297,6 @@
         final: prev:
         let
           system = prev.stdenv.hostPlatform.system;
-          hasNiriBinary = builtins.hasAttr system releaseMeta.packages.niri.assets;
           hasElyterminalBinary = builtins.hasAttr system elyterminalRelease.assets;
           hasSunshineBinary = builtins.hasAttr system releaseMeta.packages.sunshine.assets;
           hasSunshineCudaBinary = builtins.hasAttr system releaseMeta.packages."sunshine-cuda".assets;
@@ -341,9 +310,6 @@
           hasMesaBinary = builtins.hasAttr system releaseMeta.packages.mesa.assets;
         in
         {
-          niri-headless-release-build = niri-src.packages.${system}.default.overrideAttrs {
-            doCheck = false;
-          };
           sunshine-headless-release-build = mkSunshineSourceBuild prev false;
           sunshine-headless-release-build-cuda = mkSunshineSourceBuild prev true;
           moonlight-headless-release-build = mkMoonlightSourceBuild prev;
@@ -352,10 +318,6 @@
           mimalloc-secure-headless-release-build = mkMimallocSourceBuild prev "ON";
           mimalloc-secure-full-headless-release-build = mkMimallocSourceBuild prev "FULL";
           mesa-headless-release-build = mkMesaSourceBuild prev;
-        }
-        // prev.lib.optionalAttrs hasNiriBinary {
-          niri = mkNiriBinaryPackage prev system;
-          niri-headless-bin = final.niri;
         }
         // prev.lib.optionalAttrs hasElyterminalBinary {
           elyterminal-headless-bin = mkElyterminalBinaryPackage prev system;
@@ -429,11 +391,6 @@
       in
       {
         packages = {
-          default = pkgs.niri;
-          niri = pkgs.niri;
-          niri-headless-bin = pkgs.niri-headless-bin;
-          releaseBuild = pkgs.niri-headless-release-build;
-
           elyterminal-bin = pkgs.elyterminal-headless-bin;
 
           sunshine = pkgs.sunshine;
@@ -477,7 +434,6 @@
           packages-output-contract =
             let
               ciRequired = [
-                "releaseBuild"
                 "sunshineReleaseBuild"
                 "sunshineReleaseBuildCuda"
                 "moonlightReleaseBuild"
@@ -490,27 +446,6 @@
             in
             assert builtins.all (a: self.packages.${system} ? ${a}) ciRequired;
             pkgs.runCommand "packages-output-contract" { } "touch $out";
-          session-package-metadata =
-            assert pkgs.niri.providedSessions == [ "niri" ];
-            pkgs.runCommand "niri-session-package-metadata" { } "touch $out";
-          niri-runtime-dep-mirror =
-            let
-              rawPkgs = import nixpkgs { inherit system; };
-              sourceLibdi = builtins.head (
-                builtins.filter (d: builtins.match ".*libdisplay-info.*" d.name != null) (
-                  rawPkgs.niri.buildInputs or [ ]
-                )
-              );
-              prebuiltLibdi = builtins.head (
-                builtins.filter (d: builtins.match ".*libdisplay-info.*" d.name != null) (
-                  pkgs.niri-headless-bin.passthru.runtimeDeps or [ ]
-                )
-              );
-            in
-            if prebuiltLibdi.name != sourceLibdi.name then
-              throw "niri prebuilt runtimeDeps libdisplay-info ${prebuiltLibdi.name} does not mirror the source build's ${sourceLibdi.name}"
-            else
-              pkgs.runCommand "niri-runtime-dep-mirror" { } "touch $out";
           elyterminal-package-metadata =
             assert pkgs.elyterminal-headless-bin.meta.mainProgram == "elyterminal";
             assert pkgs.elyterminal-headless-bin.version == "0.2.10";

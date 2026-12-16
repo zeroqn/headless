@@ -14,50 +14,6 @@ permissions:
   artifact-metadata: write
 
 jobs:
-  build-niri:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@main
-
-      - name: Enable Nix build cache
-        uses: DeterminateSystems/magic-nix-cache-action@main
-
-      - name: Build Niri
-        run: nix build .#releaseBuild --out-link result-niri --print-build-logs
-
-      - name: Package Niri
-        run: |
-          set -euo pipefail
-
-          niri_archive="niri-headless-main-x86_64-linux.tar.gz"
-          tar -czf "$niri_archive" -C "$(readlink -f result-niri)" .
-          sha256sum "$niri_archive" >"$niri_archive.sha256"
-
-      - name: Attest Niri archive
-        id: attest
-        uses: actions/attest@v4
-        with:
-          subject-path: niri-headless-main-x86_64-linux.tar.gz
-
-      - name: Prepare Niri attestation asset
-        run: |
-          cp "${{ steps.attest.outputs.bundle-path }}" \
-            niri-main-build-x86_64-linux.sigstore.json
-
-      - name: Upload Niri publication inputs
-        uses: actions/upload-artifact@v4
-        with:
-          name: publish-niri
-          path: |
-            niri-headless-main-x86_64-linux.tar.gz
-            niri-headless-main-x86_64-linux.tar.gz.sha256
-            niri-main-build-x86_64-linux.sigstore.json
-
   build-sunshine:
     runs-on: ubuntu-latest
 
@@ -298,13 +254,12 @@ jobs:
 
   publish:
     needs:
-      - build-niri
       - build-sunshine
       - build-moonlight
       - build-waypipe
       - build-mimalloc
 
-    if: always() && (needs.build-niri.result == 'success' || needs.build-sunshine.result == 'success' || needs.build-moonlight.result == 'success' || needs.build-waypipe.result == 'success' || needs.build-mimalloc.result == 'success')
+    if: always() && (needs.build-sunshine.result == 'success' || needs.build-moonlight.result == 'success' || needs.build-waypipe.result == 'success' || needs.build-mimalloc.result == 'success')
     runs-on: ubuntu-latest
     concurrency:
       group: headless-main-build-publisher
@@ -316,13 +271,6 @@ jobs:
 
       - name: Install Nix
         uses: DeterminateSystems/nix-installer-action@main
-
-      - name: Download Niri publication inputs
-        if: needs.build-niri.result == 'success'
-        uses: actions/download-artifact@v4
-        with:
-          name: publish-niri
-          path: publish
 
       - name: Download Sunshine publication inputs
         if: needs.build-sunshine.result == 'success'
@@ -354,7 +302,6 @@ jobs:
 
       - name: Select published package groups
         env:
-          NIRI_RESULT: ${{ needs.build-niri.result }}
           SUNSHINE_RESULT: ${{ needs.build-sunshine.result }}
           MOONLIGHT_RESULT: ${{ needs.build-moonlight.result }}
           WAYPIPE_RESULT: ${{ needs.build-waypipe.result }}
@@ -363,9 +310,6 @@ jobs:
         run: |
           set -euo pipefail
           groups=()
-          if [[ "$NIRI_RESULT" == success ]]; then
-            groups+=(niri)
-          fi
           if [[ "$SUNSHINE_RESULT" == success ]]; then
             groups+=(sunshine)
           fi

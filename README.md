@@ -2,7 +2,6 @@
 
 This repository builds and publishes the prebuilt Nix package outputs below; ELYTerminal is repackaged from its own upstream release asset.
 
-- The `headless` branch of [`zeroqn/niri`](https://github.com/zeroqn/niri/tree/headless).
 - ELYTerminal `0.2.10` ([ELY-Open-Source/ELYTerminal](https://github.com/ELY-Open-Source/ELYTerminal/releases/tag/v0.2.10)), repackaged from the upstream `x86_64-linux` release tarball: this repository does not build it.
 - Standard and CUDA-enabled Sunshine from the pinned source in `sunshine/source-package.nix`, carrying two local patches for the client microphone:
   - `sunshine/sunshine-mic-common.patch` — microphone stream constants for `third-party/moonlight-common-c` (`SS_ENC_MICROPHONE`, `MIC_PACKET_*`). **Drop it** once the pinned submodule defines those constants itself.
@@ -16,10 +15,6 @@ Downstream NixOS systems install the release packages without compiling them loc
 
 ## Package outputs
 
-- `packages.x86_64-linux.default`
-- `packages.x86_64-linux.niri`
-- `packages.x86_64-linux.niri-headless-bin`
-- `packages.x86_64-linux.releaseBuild`
 - `packages.x86_64-linux.elyterminal-bin`
 - `packages.x86_64-linux.sunshine`
 - `packages.x86_64-linux.sunshine-bin`
@@ -45,11 +40,11 @@ Downstream NixOS systems install the release packages without compiling them loc
 - `packages.x86_64-linux.mesa-headless-bin`
 - `packages.x86_64-linux.mesaReleaseBuild`
 
-The default package remains Niri. `sunshine` and `sunshine-bin` are the standard Sunshine package; CUDA is only enabled by selecting `sunshine-bin-cuda` explicitly. `mesa` and `mesa-headless-bin` are the patched prebuilt Mesa; `mesaReleaseBuild` is the pinned source build used by release CI. The initial Mesa prebuilt supports `x86_64-linux` only, and the nixpkgs Mesa auxiliary outputs (`opencl`, `spirv2dxil`, `cross_tools`, `debug`) remain supplied by nixpkgs via passthru.
+`sunshine` and `sunshine-bin` are the standard Sunshine package; CUDA is only enabled by selecting `sunshine-bin-cuda` explicitly. `mesa` and `mesa-headless-bin` are the patched prebuilt Mesa; `mesaReleaseBuild` is the pinned source build used by release CI. The initial Mesa prebuilt supports `x86_64-linux` only, and the nixpkgs Mesa auxiliary outputs (`opencl`, `spirv2dxil`, `cross_tools`, `debug`) remain supplied by nixpkgs via passthru.
 
 ## Downstream NixOS usage
 
-Import the provided module when NixOS configuration or another module should use the prebuilt `pkgs.niri`, `pkgs.sunshine`, `pkgs.moonlight-qt`, `pkgs.waypipe`, and `pkgs.mimalloc` packages:
+Import the provided module when NixOS configuration or another module should use the prebuilt `pkgs.sunshine`, `pkgs.moonlight-qt`, `pkgs.waypipe`, and `pkgs.mimalloc` packages:
 
 ```nix
 {
@@ -64,9 +59,6 @@ Import the provided module when NixOS configuration or another module should use
       modules = [
         headless.nixosModules.default
         ({ pkgs, ... }: {
-          programs.niri.enable = true;
-          programs.niri.package = pkgs.niri;
-
           services.sunshine = {
             enable = true;
             package = pkgs.sunshine;
@@ -113,7 +105,6 @@ Without the overlay or module:
 
 ```nix
 environment.systemPackages = [
-  headless.packages.${pkgs.system}.default
   headless.packages.${pkgs.system}.elyterminal-bin
   headless.packages.${pkgs.system}.sunshine-bin
   headless.packages.${pkgs.system}.moonlight-qt
@@ -181,17 +172,16 @@ The standalone Moonlight Qt repository is not modified by this repository change
 
 `.github/workflows/build-release.yml` runs on pushes to `main` and:
 
-1. Builds Niri in its own package group.
-2. Builds standard and CUDA Sunshine in a separate package group.
-3. Builds Moonlight Qt in an independent package group.
-4. Builds Waypipe in an independent package group.
-5. Builds the `OFF`, `ON`, and `FULL` `MI_SECURE` mimalloc variants in one independent package group.
-6. Builds patched Mesa in an independent package group.
-7. Packages, checksums, and attests each successful group.
-8. Serializes release publication without deleting the rolling `main-build` release.
-9. Overwrites only assets owned by successful groups, leaving failed groups' existing assets intact.
-10. Updates only the published groups in `release-assets.json`.
-11. Commits the metadata and pushes it with a fetch-and-rebase retry (`push-release-metadata.sh`), so concurrent workflow runs (e.g. the weekly Mesa schedule) integrate instead of failing on a stale `main`.
+1. Builds standard and CUDA Sunshine in a separate package group.
+2. Builds Moonlight Qt in an independent package group.
+3. Builds Waypipe in an independent package group.
+4. Builds the `OFF`, `ON`, and `FULL` `MI_SECURE` mimalloc variants in one independent package group.
+5. Builds patched Mesa in an independent package group.
+6. Packages, checksums, and attests each successful group.
+7. Serializes release publication without deleting the rolling `main-build` release.
+8. Overwrites only assets owned by successful groups, leaving failed groups' existing assets intact.
+9. Updates only the published groups in `release-assets.json`.
+10. Commits the metadata and pushes it with a fetch-and-rebase retry (`push-release-metadata.sh`), so concurrent workflow runs (e.g. the weekly Mesa schedule) integrate instead of failing on a stale `main`.
 
 After publishing assets manually, update all package metadata with:
 
@@ -203,7 +193,6 @@ Refresh only one publication group with:
 
 ```console
 PUBLISH_GROUPS=sunshine nix run .#update-release-assets
-PUBLISH_GROUPS=niri nix run .#update-release-assets
 PUBLISH_GROUPS=moonlight nix run .#update-release-assets
 PUBLISH_GROUPS=waypipe nix run .#update-release-assets
 PUBLISH_GROUPS=mimalloc nix run .#update-release-assets

@@ -6,7 +6,7 @@ manifest_path="${1:-release-assets.json}"
 repo="${GITHUB_REPO:-zeroqn/headless}"
 release_tag="${RELEASE_TAG:-main-build}"
 api_url="${GITHUB_API_URL:-https://api.github.com}"
-publish_groups="${PUBLISH_GROUPS:-niri,sunshine,moonlight,waypipe,mimalloc,mesa}"
+publish_groups="${PUBLISH_GROUPS:-sunshine,moonlight,waypipe,mimalloc,mesa}"
 sunshine_revision="${SUNSHINE_REVISION:-9ddaadcd2dd2b30b16aa48191b992dfd44fe4bb2}"
 sunshine_version="${SUNSHINE_VERSION:-2026.12.15.vulkan}"
 moonlight_revision="${MOONLIGHT_REVISION:-8369d1a0e11b999d4d1598f62ca5f6dea49602fb}"
@@ -28,8 +28,8 @@ has_group() {
   [[ ",${publish_groups}," == *",$1,"* ]]
 }
 
-if ! has_group niri && ! has_group sunshine && ! has_group moonlight && ! has_group waypipe && ! has_group mimalloc && ! has_group mesa; then
-  echo "PUBLISH_GROUPS must include niri, sunshine, moonlight, waypipe, mimalloc, mesa, or a comma-separated combination" >&2
+if ! has_group sunshine && ! has_group moonlight && ! has_group waypipe && ! has_group mimalloc && ! has_group mesa; then
+  echo "PUBLISH_GROUPS must include sunshine, moonlight, waypipe, mimalloc, mesa, or a comma-separated combination" >&2
   exit 1
 fi
 
@@ -121,28 +121,6 @@ collect_assets() {
 short_commit="$(
   jq --raw-output '(.target_commitish // .tag_name // "unknown")[:12]' <<<"$release_json"
 )"
-
-if has_group niri; then
-  collect_assets niri "niri-headless-main-"
-
-  jq \
-    --arg owner "$owner" \
-    --arg repo "$repo_name" \
-    --arg tag "$release_tag" \
-    --arg niri_version "${release_tag}-${short_commit}" \
-    --arg niri_revision "$short_commit" \
-    --slurpfile niri_assets "$workdir/niri-assets.json" '
-      .owner = $owner
-      | .repo = $repo
-      | .release.tag = $tag
-      | .packages.niri = {
-          version: $niri_version,
-          revision: $niri_revision,
-          assets: ($niri_assets[0] | from_entries)
-        }
-    ' "$workdir/manifest.json" >"$workdir/manifest.next.json"
-  mv "$workdir/manifest.next.json" "$workdir/manifest.json"
-fi
 
 if has_group sunshine; then
   collect_assets sunshine "sunshine-main-" "sunshine-main-cuda-"
