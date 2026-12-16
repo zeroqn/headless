@@ -12,7 +12,7 @@
         "x86_64-linux": {
           "name": "niri-headless-main-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/niri-headless-main-x86_64-linux.tar.gz",
-          "hash": "sha256-I5wY7RIANQlGyxZN5EDKSC59x+o5ISuGAEiYoIlgnqk="
+          "hash": "sha256-laM2N5HhJEU97YqyzEetacEF9+WC5Qm3ePI5SfYGIZg="
         }
       }
     },
@@ -23,7 +23,7 @@
         "x86_64-linux": {
           "name": "sunshine-main-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/sunshine-main-x86_64-linux.tar.gz",
-          "hash": "sha256-9AxaX+FHG4mtLR8jBAtKSQOy3IZ5HEFSSVsRGPVOlMQ="
+          "hash": "sha256-SkxHxJsX1dU1GspaHy+K5i8QZxoOSrFHz3IswiDr48Q="
         }
       }
     },
@@ -34,7 +34,7 @@
         "x86_64-linux": {
           "name": "sunshine-main-cuda-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/sunshine-main-cuda-x86_64-linux.tar.gz",
-          "hash": "sha256-1f51PoNrw8dxARigIiciq9NFWV+LH6+I2vDEjP5VXKc="
+          "hash": "sha256-wsG3p8AY41p4XTBHS6Tafq0Eo0nYAWU6qMMyW2OQ1Q4="
         }
       }
     },
