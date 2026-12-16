@@ -123,7 +123,7 @@
 
       mimallocRuntimeDeps = pkgs: [ ];
 
-      mesaSourceRevision = "mesa-26.1.8";
+      mesaSourceRevision = "mesa-26.3.2";
 
       mesaRuntimeDeps =
         pkgs: with pkgs; [

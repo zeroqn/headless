@@ -10,7 +10,7 @@ This repository builds and publishes the prebuilt Nix package outputs below; ELY
 - Moonlight Qt commit [`8369d1a`](https://github.com/moonlight-stream/moonlight-qt/commit/8369d1a0e11b999d4d1598f62ca5f6dea49602fb).
 - Waypipe commit [`6cccb84b`](https://gitlab.freedesktop.org/mstoeckl/waypipe/-/commit/6cccb84b74f2e9e5e88a77d004a58c7a87f5b97e) with a 128M vsock socket buffer patch (`patches/waypipe-vsock-buffer-128m.patch`).
 - mimalloc `3.7.2` ([microsoft/mimalloc](https://github.com/microsoft/mimalloc/releases/tag/v3.7.2)) in three `MI_SECURE` builds — `OFF` (`mimalloc`), `ON` (`mimalloc-secure`) and `FULL` (`mimalloc-secure-full`) — newer than the `3.3.2` shipped by nixpkgs.
-- Patched Mesa `26.1.5` from the pinned nixpkgs with `patches/mesa-headless-virtio-modifiers.patch` appended (AMD virtio-gpu DMA-BUF modifier fix for radeonsi).
+- Patched Mesa `26.3.2` from the pinned nixpkgs with `patches/mesa-headless-virtio-modifiers.patch` appended (AMD virtio-gpu DMA-BUF modifier fix for radeonsi).
 
 Downstream NixOS systems install the release packages without compiling them locally.
 
