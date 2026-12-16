@@ -24,11 +24,11 @@
       elyterminalRelease = {
         owner = "ELY-Open-Source";
         repo = "ELYTerminal";
-        version = "0.2.9";
+        version = "0.2.10";
         assets."x86_64-linux" = {
-          name = "ELYTerminal-0.2.9-linux-x86_64.tar.gz";
-          url = "https://github.com/ELY-Open-Source/ELYTerminal/releases/download/v0.2.9/ELYTerminal-0.2.9-linux-x86_64.tar.gz";
-          hash = "sha256-pD+/x0a0TgDx65JgIBcCqLY8vwxRaNDaBUvfBjjQWXM=";
+          name = "ELYTerminal-0.2.10-linux-x86_64.tar.gz";
+          url = "https://github.com/ELY-Open-Source/ELYTerminal/releases/download/v0.2.10/ELYTerminal-0.2.10-linux-x86_64.tar.gz";
+          hash = "sha256-a+GAa8Xb+SOJ7+RF7dOTfLyhRdrpaHQakxsDFpRE7G8=";
         };
       };
 
@@ -513,7 +513,7 @@
               pkgs.runCommand "niri-runtime-dep-mirror" { } "touch $out";
           elyterminal-package-metadata =
             assert pkgs.elyterminal-headless-bin.meta.mainProgram == "elyterminal";
-            assert pkgs.elyterminal-headless-bin.version == "0.2.9";
+            assert pkgs.elyterminal-headless-bin.version == "0.2.10";
             pkgs.runCommand "elyterminal-package-metadata" { } "touch $out";
           sunshine-package-metadata =
             assert pkgs.sunshine == pkgs.sunshine-bin;
