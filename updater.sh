@@ -106,7 +106,7 @@ collect_assets() {
       "${headers[@]}" \
       --output "$download_path" \
       "$url"
-    hash="$(nix hash file --type sha256 --sri "$download_path")"
+    hash="sha256-$(openssl dgst -sha256 -binary "$download_path" | openssl base64 -A)"
     jq \
       --arg system "$system" \
       --arg name "$name" \

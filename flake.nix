@@ -382,7 +382,7 @@
             pkgs.bash
             pkgs.curl
             pkgs.jq
-            pkgs.nix
+            pkgs.openssl
           ];
           text = ''
             exec bash ${./updater.sh} "$@"
