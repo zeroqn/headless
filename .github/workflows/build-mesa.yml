@@ -57,10 +57,10 @@ jobs:
           MESA_VERSION: ${{ steps.mesa-version.outputs.MESA_VERSION }}
           FORCE_REBUILD: ${{ github.event.inputs.force_rebuild }}
         run: |
-          CURRENT_VERSION="$(grep -oP 'mesa_version="\$\{MESA_VERSION:-\K[^}]+' updater.sh)"
+          CURRENT_VERSION="$(jq -r '.packages.mesa.version // empty' release-assets.json 2>/dev/null || true)"
           LOCKED_REV="$(git show HEAD:flake.lock | jq -r '.nodes.nixpkgs.locked.rev // empty' 2>/dev/null || true)"
           WORK_REV="$(jq -r '.nodes.nixpkgs.locked.rev // empty' flake.lock 2>/dev/null || true)"
-          echo "Current pinned Mesa:  $CURRENT_VERSION"
+          echo "Published Mesa:       $CURRENT_VERSION"
           echo "New Mesa version:     $MESA_VERSION"
           echo "Committed nixpkgs:    $LOCKED_REV"
           echo "Lock nixpkgs:         $WORK_REV"
