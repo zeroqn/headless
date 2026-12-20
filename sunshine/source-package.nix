@@ -112,6 +112,7 @@ sunshine.overrideAttrs (old: {
     ./sunshine-bounded-launch-prep.patch
     ./sunshine-pairing-session-retry.patch
     ./sunshine-cpm-offline-sources.patch
+    ./sunshine-vulkan-preserve-dmabuf.patch
     ./sunshine-session-start-stop.patch
     ./sunshine-adaptive-bitrate.patch
   ];
