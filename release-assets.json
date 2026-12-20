@@ -12,7 +12,7 @@
         "x86_64-linux": {
           "name": "sunshine-main-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/sunshine-main-x86_64-linux.tar.gz",
-          "hash": "sha256-tSGkLIMtB5ruFyVNOGN8xeqJCxCp9SXOiF6xPqWYEaY="
+          "hash": "sha256-2p4CHCZ14EZVLLN5SumvA8D7cA6OmS/76rBRrdyjAe0="
         }
       }
     },
@@ -23,7 +23,7 @@
         "x86_64-linux": {
           "name": "sunshine-main-cuda-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/sunshine-main-cuda-x86_64-linux.tar.gz",
-          "hash": "sha256-gBF+OVMFJmPt6HKIDwQcGbiuBUFufnWMIvoFcyBgzOA="
+          "hash": "sha256-vDgo36Z1gZwUS4h1gXWZUr4uUw1+SvZN3qp0PYGe4TU="
         }
       }
     },
@@ -34,7 +34,7 @@
         "x86_64-linux": {
           "name": "moonlight-qt-main-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/moonlight-qt-main-x86_64-linux.tar.gz",
-          "hash": "sha256-cEgCrtDHaPUQmyh1tn8SvRc+8OxY8kiSTcu0/kCM0q0="
+          "hash": "sha256-apMuGJmgg8fzAKveluJ5Wo5zdaqtuESPYX7+k2UtJQg="
         }
       }
     },
@@ -45,7 +45,7 @@
         "x86_64-linux": {
           "name": "waypipe-6cccb84b-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/waypipe-6cccb84b-x86_64-linux.tar.gz",
-          "hash": "sha256-Ia4vPm+PypfL/MZULwsloKo9enoP1Faw7i/U8Hlt+Pc="
+          "hash": "sha256-C2BUekOLe6TEWv98i92zV0ljj4YML12hPopU8K5N6iU="
         }
       }
     },
@@ -56,7 +56,7 @@
         "x86_64-linux": {
           "name": "mimalloc-3.7.2-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-3.7.2-x86_64-linux.tar.gz",
-          "hash": "sha256-krE45ITslFDDieAi6Y+r8BvNfAWweR5gceMWy9EwxHU="
+          "hash": "sha256-VWxoyZ7QX0XAFMTj9YW13AOCaFnmljKZ3xABFksFDic="
         }
       }
     },
@@ -67,7 +67,7 @@
         "x86_64-linux": {
           "name": "mimalloc-secure-3.7.2-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-secure-3.7.2-x86_64-linux.tar.gz",
-          "hash": "sha256-La55tI+fSxYhxApQuH6zwdmyreoWfbdBRkaKFmrmJy4="
+          "hash": "sha256-DqmfArUKj+0DMsn4+E8/q9dtqEsVQUJjEtr3M/xCYdI="
         }
       }
     },
@@ -78,7 +78,7 @@
         "x86_64-linux": {
           "name": "mimalloc-secure-full-3.7.2-x86_64-linux.tar.gz",
           "url": "https://github.com/zeroqn/headless/releases/download/main-build/mimalloc-secure-full-3.7.2-x86_64-linux.tar.gz",
-          "hash": "sha256-K6HmsEUt1o4ZbV3TcRxigMNwV/8ED0j31nE07Q+NLyI="
+          "hash": "sha256-kslI3V7qq/PXj14PhTafjAFsrCs8Oxecn5o1GWK9UPk="
         }
       }
     },
